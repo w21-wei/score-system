@@ -30,7 +30,7 @@ def add_score(students, name, score_str):
     except ValueError:
         print("成绩必须是数字！")
         return False
-    if score < 0 and score > 100:
+    if score < 0 or score > 100:
         print("成绩必须在 0~100 之间！")
         return False
     students[name].append(score)
