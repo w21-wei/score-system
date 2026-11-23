@@ -145,6 +145,31 @@ def query_good_students(conn, min_avg):
         print(f"{name}：平均分={avg:.1f}")
 
 
+def delete_student(conn, name):
+    """删除学生及其全部成绩。
+    顺序铁律：先删子表(scores)，再删父表(students)，
+    否则外键约束抛 IntegrityError。
+    两条 DELETE 在同一事务里，一条失败整体回滚。
+    """
+    row = conn.execute(
+        "SELECT id FROM students WHERE name = ?", (name,)
+    ).fetchone()
+    if row is None:
+        print(f"找不到学生：{name}")
+        return False
+    student_id = row[0]
+    try:
+        conn.execute("DELETE FROM scores WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM students WHERE id = ?", (student_id,))
+        conn.commit()
+        print(f"已删除学生 {name} 及其全部成绩")
+        return True
+    except sqlite3.IntegrityError as e:
+        conn.rollback()  # 半吊子状态不允许存在
+        print(f"删除失败，已回滚：{e}")
+        return False
+
+
 def main():
     conn = get_conn()
     init_db(conn)
@@ -156,6 +181,7 @@ def main():
         print("2. 录入成绩")
         print("3. 查看全部（SQL 联表聚合）")
         print("4. 查询平均分达标的学生（HAVING）")
+        print("5. 删除学生")
         print("0. 退出")
         choice = input("请选择：").strip()
 
@@ -175,6 +201,10 @@ def main():
                 query_good_students(conn, float(line))
             except ValueError:
                 print("请输入数字！")
+        elif choice == "5":
+            name = input("请输入要删除的学生姓名：").strip()
+            if name:
+                delete_student(conn, name)
         elif choice == "0":
             conn.close()  # 关闭连接，释放数据库文件
             print("再见！")
