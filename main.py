@@ -95,9 +95,17 @@ def show_all(conn):
     """联表聚合查询：学生 LEFT JOIN 成绩，按学生分组求平均。
     LEFT JOIN 保证还没成绩的学生也会出现在结果里。
     GROUP BY 把同一个学生的多行成绩合并成一行来做 AVG 聚合。
+    CASE WHEN 在查询里直接生成及格标记，不用拉回 Python 再判断。
     """
     rows = conn.execute("""
-        SELECT s.name, COUNT(sc.id), AVG(sc.score)
+        SELECT s.name,
+               COUNT(sc.id)                       AS 门数,
+               AVG(sc.score)                      AS 平均分,
+               CASE
+                   WHEN AVG(sc.score) IS NULL     THEN '暂无成绩'
+                   WHEN AVG(sc.score) >= 60       THEN '及格'
+                   ELSE                                '不及格'
+               END                                AS 状态
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
         GROUP BY s.id, s.name
@@ -107,13 +115,13 @@ def show_all(conn):
     if not rows:
         print("还没有任何学生。")
         return
-    print("-" * 40)
-    for name, count, avg in rows:
+    print("-" * 46)
+    for name, count, avg, status in rows:
         if avg is None:  # 没有成绩的学生 AVG 结果是 NULL
             print(f"{name}：暂无成绩")
         else:
-            print(f"{name}：{count} 门课，平均分={avg:.1f}")
-    print("-" * 40)
+            print(f"{name}：{count} 门课，平均分={avg:.1f}（{status}）")
+    print("-" * 46)
 
 
 def query_good_students(conn, min_avg):
