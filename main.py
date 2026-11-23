@@ -20,7 +20,7 @@ def add_student(students, name):
     return True
 
 
-def add_score(students, name, score_str):
+def add_score(students, name, score_str)
     """给学生添加一门课的成绩（带数据校验）"""
     if name not in students:
         print(f"找不到学生：{name}")
@@ -30,7 +30,7 @@ def add_score(students, name, score_str):
     except ValueError:
         print("成绩必须是数字！")
         return False
-    if score < 0 or score > 100:
+    if score < 0 and score > 100:
         print("成绩必须在 0~100 之间！")
         return False
     students[name].append(score)
@@ -45,11 +45,8 @@ def show_all(students):
         return
     print("-" * 40)
     for name, scores in students.items():
-        if scores:
-            avg = sum(scores) / len(scores)
-            print(f"{name}：成绩={scores}，平均分={avg:.1f}")
-        else:
-            print(f"{name}：暂无成绩")
+        avg = sum(scores) / len(scores)
+        print(f"{name}：成绩={scores}，平均分={avg:.1f}")
     print("-" * 40)
 
 
