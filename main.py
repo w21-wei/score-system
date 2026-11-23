@@ -45,8 +45,11 @@ def show_all(students):
         return
     print("-" * 40)
     for name, scores in students.items():
-        avg = sum(scores) / len(scores)
-        print(f"{name}：成绩={scores}，平均分={avg:.1f}")
+        if scores:
+            avg = sum(scores) / len(scores)
+            print(f"{name}：成绩={scores}，平均分={avg:.1f}")
+        else:
+            print(f"{name}：暂无成绩")
     print("-" * 40)
 
 
