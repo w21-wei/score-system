@@ -20,7 +20,7 @@ def add_student(students, name):
     return True
 
 
-def add_score(students, name, score_str)
+def add_score(students, name, score_str):
     """给学生添加一门课的成绩（带数据校验）"""
     if name not in students:
         print(f"找不到学生：{name}")
