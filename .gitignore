@@ -1,5 +1,6 @@
 # 运行时产生的数据文件不进版本库
 students.json
+score.db
 
 # Python 缓存
 __pycache__/
