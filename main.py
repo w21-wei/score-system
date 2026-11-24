@@ -48,7 +48,7 @@ def add_student(conn, name):
     """插入学生。注意：SQL 里的 ? 是参数占位符，绝不许用字符串拼接拼 SQL，
     否则会留下 SQL 注入漏洞（攻击者输入可变成 SQL 代码执行）。"""
     try:
-        conn.execute(f"INSERT INTO students (name) VALUES ('{name}')")
+        conn.execute("INSERT INTO students (name) VALUES (?)", (name,))
         conn.commit()  # 提交事务，数据才真正落盘
         print(f"已添加学生：{name}")
         return True
