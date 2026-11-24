@@ -8,6 +8,13 @@ const students = [
     "statusText": "及格"
   },
   {
+    "name": "周八",
+    "count": 1,
+    "avg": 58.0,
+    "status": "fail",
+    "statusText": "不及格"
+  },
+  {
     "name": "孙七",
     "count": 1,
     "avg": 88.0,
@@ -23,4 +30,4 @@ const students = [
   }
 ];
 
-const classStats = {"total": 3, "maxAvg": 91.0, "avg": 89.0};
+const classStats = {"total": 4, "maxAvg": 91.0, "avg": 81.2};
