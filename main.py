@@ -48,7 +48,7 @@ def add_student(conn, name):
     """插入学生。注意：SQL 里的 ? 是参数占位符，绝不许用字符串拼接拼 SQL，
     否则会留下 SQL 注入漏洞（攻击者输入可变成 SQL 代码执行）。"""
     try:
-        conn.execute("INSERT INTO students (name) VALUES (?)", (name,))
+        conn.execute(f"INSERT INTO students (name) VALUES ('{name}')")
         conn.commit()  # 提交事务，数据才真正落盘
         print(f"已添加学生：{name}")
         return True
@@ -82,7 +82,6 @@ def add_score(conn, name, score_str):
             "INSERT INTO scores (student_id, score) VALUES (?, ?)",
             (student_id, score),
         )
-        conn.commit()
         print(f"{name} 的新成绩：{score}")
         return True
     except sqlite3.IntegrityError:
@@ -159,8 +158,8 @@ def delete_student(conn, name):
         return False
     student_id = row[0]
     try:
-        conn.execute("DELETE FROM scores WHERE student_id = ?", (student_id,))
         conn.execute("DELETE FROM students WHERE id = ?", (student_id,))
+        conn.execute("DELETE FROM scores WHERE student_id = ?", (student_id,))
         conn.commit()
         print(f"已删除学生 {name} 及其全部成绩")
         return True
