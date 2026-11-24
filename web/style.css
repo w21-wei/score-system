@@ -96,3 +96,8 @@ tbody tr:hover {
     background: #fadbd8;   /* 浅红底 */
     color: #c0392b;        /* 深红字，下一轮 JS 动态生成时会用到 */
 }
+
+.badge.none {
+    background: #eaeded;   /* 浅灰底 */
+    color: #7f8c8d;        /* 灰字：没有成绩的学生 */
+}

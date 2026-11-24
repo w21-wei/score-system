@@ -1,16 +1,18 @@
 // ===== 学生成绩管理系统：app.js =====
-// 知识点：数组、对象、DOM 查询/创建、循环渲染、事件监听、数组排序
-
-// 数据源：一个数组，里面每个元素是一个对象（dict 的 JS 亲戚）
-// 现在写死在 JS 里；将来会换成"从后端接口获取"
-const students = [
-    { name: "王五", count: 1, avg: 88.0, status: "pass", statusText: "及格" },
-    { name: "孙七", count: 1, avg: 88.0, status: "pass", statusText: "及格" },
-    { name: "O'Brien", count: 1, avg: 91.0, status: "pass", statusText: "及格" },
-];
+// 知识点：DOM 查询/创建、循环渲染、事件监听、数组排序
+// 数据来自 data.js（由 export_html.py 从数据库自动生成），本文件只管渲染
 
 // 找到表格的数据区（DOM 查询）
 const tbody = document.querySelector("tbody");
+
+// 渲染统计卡片：把 classStats 的值填进三个卡片
+function renderCards(stats) {
+    document.querySelector("#stat-total").textContent = stats.total;
+    document.querySelector("#stat-max").textContent =
+        stats.maxAvg === null ? "--" : stats.maxAvg.toFixed(1);
+    document.querySelector("#stat-avg").textContent =
+        stats.avg === null ? "--" : stats.avg.toFixed(1);
+}
 
 // 渲染函数：把一个数组变成表格行（循环渲染的标准模板）
 function render(list) {
@@ -18,10 +20,12 @@ function render(list) {
     for (const s of list) {
         const tr = document.createElement("tr");
         // 模板字符串 ${}：把对象的属性嵌进 HTML
+        // 注意：avg 可能是 null（没成绩的学生），要先判空
+        const avgText = s.avg === null ? "暂无" : s.avg.toFixed(1);
         tr.innerHTML = `
             <td>${s.name}</td>
             <td>${s.count}</td>
-            <td>${s.avg.toFixed(1)}</td>
+            <td>${avgText}</td>
             <td><span class="badge ${s.status}">${s.statusText}</span></td>
         `;
         tbody.appendChild(tr);
@@ -30,9 +34,15 @@ function render(list) {
 
 // 事件监听：点击按钮 → 数组排序 → 重新渲染
 document.querySelector("#sort-btn").addEventListener("click", () => {
-    students.sort((a, b) => b.avg - a.avg); // 按平均分从高到低
+    // null（没成绩）排最后：有成绩的先比，再按平均分降序
+    students.sort((a, b) => {
+        if (a.avg === null) return 1;
+        if (b.avg === null) return -1;
+        return b.avg - a.avg;
+    });
     render(students);                        // 重新画表格
 });
 
-// 页面打开时先渲染一次
+// 页面打开时：渲染卡片 + 表格各一次
+renderCards(classStats);
 render(students);

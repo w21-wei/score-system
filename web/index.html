@@ -15,15 +15,15 @@
     <!-- 统计卡片区域：三个盒子并排，由 CSS flex 控制 -->
     <div class="cards">
         <div class="card">
-            <div class="card-num">3</div>
+            <div class="card-num" id="stat-total">--</div>
             <div class="card-label">班级人数</div>
         </div>
         <div class="card">
-            <div class="card-num">91.0</div>
+            <div class="card-num" id="stat-max">--</div>
             <div class="card-label">最高平均分</div>
         </div>
         <div class="card">
-            <div class="card-num">89.0</div>
+            <div class="card-num" id="stat-avg">--</div>
             <div class="card-label">全班平均分</div>
         </div>
     </div>
@@ -47,7 +47,8 @@
         </tbody>
     </table>
 
-    <!-- script 放在 body 末尾：等表格元素都加载完，JS 才能找到它们 -->
+    <!-- script 顺序很重要：先加载 data.js（数据），再加载 app.js（逻辑） -->
+    <script src="data.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
