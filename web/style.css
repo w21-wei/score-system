@@ -1,0 +1,62 @@
+/* CSS 注释长这样：结构和样式分离，样式全在这里 */
+
+/* 页面整体：body 选择器 */
+body {
+    font-family: "Microsoft YaHei", sans-serif;  /* 中文字体优先 */
+    background: #f4f6f9;                         /* 浅灰背景，衬托白色卡片 */
+    display: flex;                               /* 弹性布局：让内容水平居中 */
+    flex-direction: column;
+    align-items: center;
+    padding-top: 40px;
+}
+
+/* 标题 */
+h1 {
+    color: #2c3e50;
+}
+
+/* 表格：类选择器以 . 开头 */
+table {
+    border-collapse: collapse;  /* 合并相邻边框，否则单元格边框是双线 */
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);  /* 阴影：让表格像一张卡片浮起来 */
+    border-radius: 8px;
+    overflow: hidden;           /* 配合圆角，裁掉表头超出部分 */
+}
+
+/* 表头格：后代选择器（table 里的 th） */
+th {
+    background: #3498db;        /* 蓝色表头 */
+    color: #ffffff;
+    padding: 12px 24px;
+}
+
+/* 数据格 */
+td {
+    padding: 12px 24px;
+    text-align: center;
+    border-top: 1px solid #ecf0f1;  /* 数据行之间一条细分割线 */
+}
+
+/* 鼠标悬停效果：伪类 :hover —— 隔行变色 + 悬停高亮是表格的标配 */
+tbody tr:hover {
+    background: #eaf4fd;
+}
+
+/* 状态徽章：同一个小圆片，靠第二个类区分颜色 */
+.badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 13px;
+}
+
+.badge.pass {
+    background: #d4efdf;   /* 浅绿底 */
+    color: #1e8449;        /* 深绿字 */
+}
+
+.badge.fail {
+    background: #fadbd8;   /* 浅红底 */
+    color: #c0392b;        /* 深红字，下一轮 JS 动态生成时会用到 */
+}

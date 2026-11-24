@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- DOCTYPE 声明：告诉浏览器"这是现代 HTML5 文档"，每个网页第一行都是它 -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <!-- charset 必须在 head 最前面：没有它，中文会变成乱码 -->
+    <title>学生成绩管理系统</title>
+    <!-- title 显示在浏览器标签页上，不在页面里 -->
+    <link rel="stylesheet" href="style.css">
+    <!-- 引入外部 CSS：结构和样式分离的关键一行 -->
+</head>
+<body>
+    <h1>学生成绩统计</h1>
+
+    <table>
+        <thead>
+            <!-- thead：表头区域。th 是表头格，自带加粗居中 -->
+            <tr>
+                <th>姓名</th>
+                <th>门数</th>
+                <th>平均分</th>
+                <th>状态</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- tbody：数据区域。tr 是一行，td 是一个数据格 -->
+            <!-- 注意：这版数据是手写死的，改数据库不会自动变 —— 这是静态页面的局限 -->
+            <tr>
+                <td>王五</td>
+                <td>1</td>
+                <td>88.0</td>
+                <td><span class="badge pass">及格</span></td>
+            </tr>
+            <tr>
+                <td>孙七</td>
+                <td>1</td>
+                <td>88.0</td>
+                <td><span class="badge pass">及格</span></td>
+            </tr>
+            <tr>
+                <td>O'Brien</td>
+                <td>1</td>
+                <td>91.0</td>
+                <td><span class="badge pass">及格</span></td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>
