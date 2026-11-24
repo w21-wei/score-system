@@ -158,8 +158,8 @@ def delete_student(conn, name):
         return False
     student_id = row[0]
     try:
-        conn.execute("DELETE FROM students WHERE id = ?", (student_id,))
         conn.execute("DELETE FROM scores WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM students WHERE id = ?", (student_id,))
         conn.commit()
         print(f"已删除学生 {name} 及其全部成绩")
         return True
