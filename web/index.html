@@ -12,6 +12,9 @@
 <body>
     <h1>学生成绩统计</h1>
 
+    <button id="sort-btn">按平均分排序 ↓</button>
+    <br><br>
+
     <table>
         <thead>
             <!-- thead：表头区域。th 是表头格，自带加粗居中 -->
@@ -23,27 +26,12 @@
             </tr>
         </thead>
         <tbody>
-            <!-- tbody：数据区域。tr 是一行，td 是一个数据格 -->
-            <!-- 注意：这版数据是手写死的，改数据库不会自动变 —— 这是静态页面的局限 -->
-            <tr>
-                <td>王五</td>
-                <td>1</td>
-                <td>88.0</td>
-                <td><span class="badge pass">及格</span></td>
-            </tr>
-            <tr>
-                <td>孙七</td>
-                <td>1</td>
-                <td>88.0</td>
-                <td><span class="badge pass">及格</span></td>
-            </tr>
-            <tr>
-                <td>O'Brien</td>
-                <td>1</td>
-                <td>91.0</td>
-                <td><span class="badge pass">及格</span></td>
-            </tr>
+            <!-- tbody 现在是空的！所有行由 app.js 用 JS 循环生成 -->
+            <!-- 写死的数据已删除，消灭静态局限 -->
         </tbody>
     </table>
+
+    <!-- script 放在 body 末尾：等表格元素都加载完，JS 才能找到它们 -->
+    <script src="app.js"></script>
 </body>
 </html>
