@@ -10,6 +10,42 @@ body {
     padding-top: 40px;
 }
 
+/* ===== 统计卡片区域 ===== */
+
+/* 父容器：flex 让三个卡片排成一行 */
+.cards {
+    display: flex;
+    gap: 20px;                  /* 子元素之间的固定间距 */
+    margin-bottom: 24px;        /* 和下方按钮拉开距离 */
+}
+
+/* 单张卡片：盒模型四层的实际运用 */
+.card {
+    background: #ffffff;
+    border-radius: 12px;                            /* border 圆角 */
+    padding: 16px 32px;                             /* 内边距：撑出卡片空间感 */
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);      /* margin 之外再加立体感 */
+    text-align: center;
+    min-width: 120px;
+    transition: transform 0.2s;                     /* 变化过程 0.2 秒，动效更柔和 */
+}
+
+.card:hover {
+    transform: translateY(-4px);  /* 悬停时整张卡轻轻上浮 */
+}
+
+.card-num {
+    font-size: 28px;
+    font-weight: bold;
+    color: #3498db;
+}
+
+.card-label {
+    font-size: 14px;
+    color: #7f8c8d;
+    margin-top: 4px;
+}
+
 /* 标题 */
 h1 {
     color: #2c3e50;
