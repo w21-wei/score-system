@@ -82,6 +82,7 @@ def add_score(conn, name, score_str):
             "INSERT INTO scores (student_id, score) VALUES (?, ?)",
             (student_id, score),
         )
+        conn.commit()  # 每次写操作后立即提交，不留悬空事务
         print(f"{name} 的新成绩：{score}")
         return True
     except sqlite3.IntegrityError:
