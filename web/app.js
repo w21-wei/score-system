@@ -9,11 +9,9 @@ createApp({
     // data：这个应用的"数据仓库"。Vue 会接管这些数据，
     // 它们一变化，用到它们的页面位置自动更新（响应式）。
     data() {
-        return {
-            students: students,       // 来自 data.js（Python 生成）
-            classStats: classStats,   // 来自 data.js
-            keyword: "",              // 搜索关键字，v-model 双向绑定到输入框
-        };
+        students: students,
+        classStats: classStats,
+        keyword: "",
     },
 
     // computed：由现有数据"算出来"的新数据。
@@ -22,8 +20,8 @@ createApp({
     computed: {
         filtered() {
             const kw = this.keyword.trim();
-            if (!kw) return this.students;  // 空关键字 → 全部
-            return this.students.filter(s => s.name.includes(kw));
+            // 全等匹配：名字必须一字不差才算命中（bug：应包含匹配）
+            return this.students.filter(s => s.name === kw);
         },
     },
 
