@@ -1,53 +1,60 @@
 <!DOCTYPE html>
-<!-- DOCTYPE 声明：告诉浏览器"这是现代 HTML5 文档"，每个网页第一行都是它 -->
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <!-- charset 必须在 head 最前面：没有它，中文会变成乱码 -->
     <title>学生成绩管理系统</title>
-    <!-- title 显示在浏览器标签页上，不在页面里 -->
     <link rel="stylesheet" href="style.css">
-    <!-- 引入外部 CSS：结构和样式分离的关键一行 -->
 </head>
 <body>
-    <h1>学生成绩统计</h1>
+    <!-- id="app"：Vue 应用挂载点，这个 div 里面的内容由 Vue 接管 -->
+    <div id="app">
+        <h1>学生成绩统计</h1>
 
-    <!-- 统计卡片区域：三个盒子并排，由 CSS flex 控制 -->
-    <div class="cards">
-        <div class="card">
-            <div class="card-num" id="stat-total">--</div>
-            <div class="card-label">班级人数</div>
+        <!-- {{ }} 插值：直接写数据表达式，数据变了这里自动变 -->
+        <div class="cards">
+            <div class="card">
+                <div class="card-num">{{ classStats.total }}</div>
+                <div class="card-label">班级人数</div>
+            </div>
+            <div class="card">
+                <div class="card-num">{{ fmt(classStats.maxAvg) }}</div>
+                <div class="card-label">最高平均分</div>
+            </div>
+            <div class="card">
+                <div class="card-num">{{ fmt(classStats.avg) }}</div>
+                <div class="card-label">全班平均分</div>
+            </div>
         </div>
-        <div class="card">
-            <div class="card-num" id="stat-max">--</div>
-            <div class="card-label">最高平均分</div>
-        </div>
-        <div class="card">
-            <div class="card-num" id="stat-avg">--</div>
-            <div class="card-label">全班平均分</div>
-        </div>
+
+        <!-- @click 是 v-on:click 的简写：点击时调用 methods 里的 sortByAvg -->
+        <button @click="sortByAvg">按平均分排序 ↓</button>
+        <br><br>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>姓名</th>
+                    <th>门数</th>
+                    <th>平均分</th>
+                    <th>状态</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- v-for：声明"这个 tr 按students数组循环生成"，Vue 负责增删行 -->
+                <!-- :key 告诉 Vue 每行的唯一身份，diff 时不会认错行 -->
+                <!-- :class 是 v-bind:class 简写：徽章颜色随 s.status 动态变化 -->
+                <tr v-for="s in students" :key="s.name">
+                    <td>{{ s.name }}</td>
+                    <td>{{ s.count }}</td>
+                    <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
+                    <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
+                </tr>
+            </tbody>
+        </table>
     </div>
 
-    <button id="sort-btn">按平均分排序 ↓</button>
-    <br><br>
-
-    <table>
-        <thead>
-            <!-- thead：表头区域。th 是表头格，自带加粗居中 -->
-            <tr>
-                <th>姓名</th>
-                <th>门数</th>
-                <th>平均分</th>
-                <th>状态</th>
-            </tr>
-        </thead>
-        <tbody>
-            <!-- tbody 现在是空的！所有行由 app.js 用 JS 循环生成 -->
-            <!-- 写死的数据已删除，消灭静态局限 -->
-        </tbody>
-    </table>
-
-    <!-- script 顺序很重要：先加载 data.js（数据），再加载 app.js（逻辑） -->
+    <!-- 加载顺序：Vue 框架 → data.js(数据) → app.js(应用) -->
+    <script src="vue.global.js"></script>
     <script src="data.js"></script>
     <script src="app.js"></script>
 </body>
