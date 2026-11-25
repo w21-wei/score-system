@@ -12,7 +12,19 @@ createApp({
         return {
             students: students,       // 来自 data.js（Python 生成）
             classStats: classStats,   // 来自 data.js
+            keyword: "",              // 搜索关键字，v-model 双向绑定到输入框
         };
+    },
+
+    // computed：由现有数据"算出来"的新数据。
+    // filtered 依赖 students 和 keyword —— 任一变化，它自动重算，
+    // 而 v-for 用它做循环，所以表格实时跟着筛选条件变。
+    computed: {
+        filtered() {
+            const kw = this.keyword.trim();
+            if (!kw) return this.students;  // 空关键字 → 全部
+            return this.students.filter(s => s.name.includes(kw));
+        },
     },
 
     // methods：模板里 @click / {{ }} 能调用的函数

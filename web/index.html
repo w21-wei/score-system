@@ -26,6 +26,10 @@
             </div>
         </div>
 
+        <!-- v-model：输入框内容 ↔ keyword 数据，双向实时同步 -->
+        <input v-model="keyword" placeholder="输入姓名关键字，实时筛选...">
+        <br><br>
+
         <!-- @click 是 v-on:click 的简写：点击时调用 methods 里的 sortByAvg -->
         <button @click="sortByAvg">按平均分排序 ↓</button>
         <br><br>
@@ -43,7 +47,9 @@
                 <!-- v-for：声明"这个 tr 按students数组循环生成"，Vue 负责增删行 -->
                 <!-- :key 告诉 Vue 每行的唯一身份，diff 时不会认错行 -->
                 <!-- :class 是 v-bind:class 简写：徽章颜色随 s.status 动态变化 -->
-                <tr v-for="s in students" :key="s.name">
+                <!-- 循环的对象从 students 换成 filtered（computed 算出来的筛选结果）-->
+                <!-- 筛选、排序全都不用碰 DOM，改数据就行 -->
+                <tr v-for="s in filtered" :key="s.name">
                     <td>{{ s.name }}</td>
                     <td>{{ s.count }}</td>
                     <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
