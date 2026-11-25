@@ -22,8 +22,8 @@ createApp({
     computed: {
         filtered() {
             const kw = this.keyword.trim();
-            // 全等匹配：名字必须一字不差才算命中（bug：应包含匹配）
-            return this.students.filter(s => s.name === kw);
+            if (!kw) return this.students;  // 空关键字 → 显示全部
+            return this.students.filter(s => s.name.includes(kw));  // 包含即命中
         },
     },
 
