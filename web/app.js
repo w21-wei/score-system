@@ -9,9 +9,11 @@ createApp({
     // data：这个应用的"数据仓库"。Vue 会接管这些数据，
     // 它们一变化，用到它们的页面位置自动更新（响应式）。
     data() {
-        students: students,
-        classStats: classStats,
-        keyword: "",
+        return {
+            students: students,       // 来自 data.js（Python 生成）
+            classStats: classStats,   // 来自 data.js
+            keyword: "",              // 搜索关键字，v-model 双向绑定到输入框
+        };
     },
 
     // computed：由现有数据"算出来"的新数据。
