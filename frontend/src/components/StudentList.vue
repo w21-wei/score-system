@@ -1,35 +1,59 @@
-<!-- 子组件：只负责"展示学生列表"这一件事。
-     数据从父组件通过 props 传入，本组件不关心数据从哪来。 -->
+<!-- 子组件：纯展示。只接收 students（筛选后的数组），画出完整表格。
+     没有任何按钮和业务逻辑 —— 那些留给后面的子步。 -->
 <template>
-    <ul class="student-list">
-        <li v-for="s in students" :key="s.name">
-            {{ s.name }} — {{ s.avg === null ? '暂无' : s.avg.toFixed(1) }} 分
-            <span class="badge" :class="s.status">{{ s.statusText }}</span>
-        </li>
-    </ul>
+    <table>
+        <thead>
+            <tr>
+                <th>姓名</th>
+                <th>门数</th>
+                <th>平均分</th>
+                <th>状态</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr v-for="s in students" :key="s.name">
+                <td>{{ s.name }}</td>
+                <td>{{ s.count }}</td>
+                <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
+                <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
+            </tr>
+        </tbody>
+    </table>
 </template>
 
 <script>
 export default {
-    // props：子组件的"入口参数声明"。
-    // required: true 表示父组件必须传，漏传时 Vue 会发警告。
     props: {
         students: { type: Array, required: true },
     },
 };
 </script>
 
-<!-- scoped：样式只作用于本组件，不污染全局 -->
 <style scoped>
-.student-list {
-    list-style: none;
-    padding: 0;
-    text-align: left;
+table {
+    border-collapse: collapse;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+    width: 100%;
+    margin-bottom: 16px;
 }
 
-.student-list li {
-    padding: 8px 0;
-    border-bottom: 1px solid #ecf0f1;
+th {
+    background: #3498db;
+    color: #ffffff;
+    padding: 12px 24px;
+}
+
+td {
+    padding: 12px 24px;
+    text-align: center;
+    border-top: 1px solid #ecf0f1;
+}
+
+tbody tr:hover {
+    background: #eaf4fd;
 }
 
 .badge {

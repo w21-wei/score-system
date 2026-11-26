@@ -1,29 +1,44 @@
-<!-- 父组件：负责"取数据 + 分发给子组件"。列表怎么画，是 StudentList 的事。 -->
+<!-- 父组件：负责取数据、搜索筛选，把筛选结果分发给子组件展示 -->
 <template>
     <div class="app">
-        <h1>学生成绩统计（Vite 工程版 · 热更新已生效 ✨）</h1>
-        <p>这一行文字是通过 Vite HMR 热更新送到你浏览器里的 —— 你没有按刷新。</p>
+        <h1>学生成绩统计（Vite 工程版）</h1>
 
-        <!-- :students 是 v-bind:students 的简写：把父组件的数据传给子组件的 props -->
+        <!-- 搜索框：v-model 双向绑定 keyword -->
+        <input
+            v-model="keyword"
+            class="search"
+            placeholder="输入姓名关键字，实时筛选..."
+        >
+
         <p v-if="students.length === 0">正在从接口加载数据...</p>
-        <StudentList v-else :students="students" />
+
+        <!-- 注意传的是 filtered（筛选结果），不是原始 students -->
+        <StudentList v-else :students="filtered" />
     </div>
 </template>
 
 <script>
-// 组件要先 import 进来才能在模板里使用
 import StudentList from './components/StudentList.vue'
 
 export default {
-    // components：注册本模板里要用到的子组件
     components: { StudentList },
 
     data() {
         return {
             students: [],
+            keyword: "",   // 搜索关键字
         };
     },
-    // 代理已把 /api 转发到 Flask:5000，浏览器视角是同源
+
+    // computed 留在父组件：筛选是"数据逻辑"，子组件只管展示
+    computed: {
+        filtered() {
+            const kw = this.keyword.trim();
+            if (!kw) return this.students;
+            return this.students.filter(s => s.name.includes(kw));
+        },
+    },
+
     async mounted() {
         const res = await fetch("/api/students");
         this.students = await res.json();
@@ -36,5 +51,19 @@ export default {
     font-family: "Microsoft YaHei", sans-serif;
     max-width: 600px;
     margin: 40px auto;
+}
+
+.search {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    outline: none;
+    margin-bottom: 16px;
+    box-sizing: border-box;
+}
+
+.search:focus {
+    border-color: #3498db;
 }
 </style>
