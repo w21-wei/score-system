@@ -13,6 +13,9 @@ createApp({
             students: [],   // 先空着：页面打开时接口数据还没回来
             classStats: { total: null, maxAvg: null, avg: null },
             keyword: "",    // 搜索关键字，v-model 双向绑定到输入框
+            newName: "",    // 表单：新学生姓名
+            newScore: "",   // 表单：新成绩
+            message: "",    // 操作反馈文字
         };
     },
 
@@ -29,6 +32,42 @@ createApp({
 
     // methods：模板里 @click / {{ }} 能调用的函数
     methods: {
+        // 从接口重新拉取全部数据（页面打开、提交成功后都会调用）
+        async refresh() {
+            const res = await fetch("/api/students");
+            this.students = await res.json();
+            const res2 = await fetch("/api/stats");
+            this.classStats = await res2.json();
+        },
+
+        // 提交表单：先加学生（已存在不中断），再录成绩，最后刷新
+        async submitForm() {
+            const name = this.newName.trim();
+            const score = parseFloat(this.newScore);
+            if (!name || isNaN(score) || score < 0 || score > 100) {
+                this.message = "请填写姓名和 0~100 的数字成绩";
+                return;
+            }
+            // fetch 的 POST 三件套：method + headers + body(JSON 字符串)
+            await fetch("/api/students", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: name }),
+            });
+            const res = await fetch("/api/scores", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: name, score: score }),
+            });
+            const result = await res.json();  // 接口返回 {message} 或 {error}
+            this.message = result.message || result.error;
+            if (res.ok) {                     // 2xx 状态码
+                this.newName = "";
+                this.newScore = "";
+                await this.refresh();         // 数据变了 → 重新拉取 → 页面自动更新
+            }
+        },
+
         sortByAvg() {
             this.students.sort((a, b) => {
                 if (a.avg === null) return 1;   // 没成绩的排最后
@@ -45,13 +84,7 @@ createApp({
         },
     },
     // mounted：Vue 把页面挂载完成后自动执行一次 —— 发起 HTTP 请求取数据
-    // async/await：用"等待"的写法处理异步请求，比回调嵌套可读性好得多
     async mounted() {
-        const res = await fetch("/api/students");   // 等 HTTP 响应到达
-        this.students = await res.json();           // 把 JSON 文本解析成数组
-        // students 一变，v-for 自动重画表格（响应式，无需任何手动渲染）
-
-        const res2 = await fetch("/api/stats");
-        this.classStats = await res2.json();        // 卡片数字自动更新
+        await this.refresh();  // 复用 refresh，提交表单后也是调它
     },
 }).mount("#app"); // 挂载：让 Vue 接管 id="app" 那个 div

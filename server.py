@@ -7,8 +7,9 @@ GET /api/stats     →  返回全班统计（人数/最高分/平均分）
 运行：python server.py，然后浏览器访问 http://127.0.0.1:5000/api/students
 """
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 import os
+import sqlite3
 
 app = Flask(__name__)
 app.json.ensure_ascii = False  # 让中文以原样返回，而不是 \uXXXX 转义
@@ -83,6 +84,63 @@ def api_students():
 @app.route("/api/stats")
 def api_stats():
     return jsonify(query_stats(query_students()))
+
+
+@app.route("/api/students", methods=["POST"])
+def api_add_student():
+    """新增学生。请求体：{"name": "姓名"}
+    返回：201 创建成功 / 400 参数不合法 / 409 已存在"""
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "姓名不能为空"}), 400
+
+    conn = sqlite3.connect(DB_FILE)
+    error = None
+    try:
+        conn.execute("INSERT INTO students (name) VALUES (?)", (name,))
+        conn.commit()
+    except sqlite3.IntegrityError:
+        error = f"学生 {name} 已存在"
+    finally:
+        conn.close()
+
+    if error:
+        return jsonify({"error": error}), 409  # Conflict：资源冲突
+    return jsonify({"message": f"已添加学生：{name}"}), 201  # Created
+
+
+@app.route("/api/scores", methods=["POST"])
+def api_add_score():
+    """录入成绩。请求体：{"name": "姓名", "score": 85}
+    返回：201 成功 / 400 参数不合法 / 404 学生不存在"""
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    score = data.get("score")
+
+    # 数据校验：和 main.py 同一套规则，接口层也要拦脏数据
+    try:
+        score = float(score)
+    except (TypeError, ValueError):
+        return jsonify({"error": "成绩必须是数字"}), 400
+    if not (0 <= score <= 100):
+        return jsonify({"error": "成绩必须在 0~100 之间"}), 400
+
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("PRAGMA foreign_keys = ON")
+    row = conn.execute(
+        "SELECT id FROM students WHERE name = ?", (name,)
+    ).fetchone()
+    if row is None:
+        conn.close()
+        return jsonify({"error": f"学生 {name} 不存在，请先添加"}), 404
+
+    conn.execute(
+        "INSERT INTO scores (student_id, score) VALUES (?, ?)", (row[0], score)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"message": f"{name} 的新成绩：{score}"}), 201
 
 
 if __name__ == "__main__":

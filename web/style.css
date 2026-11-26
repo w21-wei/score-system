@@ -10,6 +10,31 @@ body {
     padding-top: 40px;
 }
 
+/* ===== 提交表单 ===== */
+
+.form {
+    display: flex;
+    gap: 10px;              /* 输入框和按钮之间的间距 */
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.form input {
+    padding: 8px 12px;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    outline: none;                  /* 去掉浏览器默认的蓝色聚焦框 */
+}
+
+.form input:focus {                 /* 聚焦时换成蓝色边框，提示当前输入位置 */
+    border-color: #3498db;
+}
+
+.msg {
+    font-size: 13px;
+    color: #e67e22;                 /* 操作反馈（成功/失败提示） */
+}
+
 /* ===== 统计卡片区域 ===== */
 
 /* 父容器：flex 让三个卡片排成一行 */

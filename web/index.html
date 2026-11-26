@@ -26,6 +26,14 @@
             </div>
         </div>
 
+        <!-- 提交表单：v-model 绑定两个字段，@click 调 submitForm -->
+        <div class="form">
+            <input v-model="newName" placeholder="姓名">
+            <input v-model="newScore" placeholder="成绩 0~100">
+            <button @click="submitForm">添加学生并录成绩</button>
+            <span class="msg">{{ message }}</span>
+        </div>
+
         <!-- v-model：输入框内容 ↔ keyword 数据，双向实时同步 -->
         <input v-model="keyword" placeholder="输入姓名关键字，实时筛选...">
         <br><br>
