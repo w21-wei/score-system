@@ -74,6 +74,28 @@ body {
     color: #ffffff;
 }
 
+/* 修改按钮：小号蓝字，和红色删除按钮并排但颜色区分 */
+.edit-btn {
+    background: none;
+    border: none;
+    color: #3498db;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.edit-btn:hover {
+    text-decoration: underline;
+}
+
+/* 行内编辑输入框：窄一点，能放进表格格子里 */
+.edit-input {
+    width: 64px;
+    padding: 4px 6px;
+    border: 1px solid #3498db;
+    border-radius: 4px;
+    outline: none;
+}
+
 /* ===== 统计卡片区域 ===== */
 
 /* 父容器：flex 让三个卡片排成一行 */

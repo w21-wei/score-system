@@ -18,6 +18,8 @@ createApp({
             message: "",    // 操作反馈文字
             trash: [],      // 回收站：被打删除标记的学生
             showTrash: false, // 回收站面板开/关
+            editingName: null, // 行内编辑：正在改谁（null = 没人在编辑）
+            editScore: "",     // 行内编辑：输入框里的新成绩
         };
     },
 
@@ -111,6 +113,40 @@ createApp({
             const result = await res.json();
             this.message = result.message || result.error;
             if (res.ok) await this.refresh();
+        },
+
+        // 行内编辑：进入编辑态（输入框预填当前平均分）
+        startEdit(s) {
+            this.editingName = s.name;
+            this.editScore = s.avg === null ? "" : s.avg;
+        },
+
+        cancelEdit() {
+            this.editingName = null;
+            this.editScore = "";
+        },
+
+        // 保存修改：PUT 接口整体更新成绩，成功后退出编辑态并刷新
+        async saveEdit() {
+            const score = parseFloat(this.editScore);
+            if (isNaN(score) || score < 0 || score > 100) {
+                this.message = "请输入 0~100 的数字成绩";
+                return;
+            }
+            const res = await fetch(
+                `/api/scores/${encodeURIComponent(this.editingName)}`,
+                {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ score: score }),
+                }
+            );
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) {
+                this.cancelEdit();
+                await this.refresh();
+            }
         },
 
         sortByAvg() {

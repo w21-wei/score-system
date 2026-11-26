@@ -61,11 +61,27 @@
                 <tr v-for="s in filtered" :key="s.name">
                     <td>{{ s.name }}</td>
                     <td>{{ s.count }}</td>
-                    <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
+                    <!-- 平均分格双态：编辑中的行显示输入框，其他行显示文字 -->
+                    <td>
+                        <input
+                            v-if="editingName === s.name"
+                            v-model="editScore"
+                            class="edit-input"
+                            @keyup.enter="saveEdit"
+                        >
+                        <span v-else>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</span>
+                    </td>
                     <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
                     <td>
-                        <!-- 删除前 confirm() 弹窗确认，通过才调用 deleteStudent -->
-                        <button class="del-btn" @click="confirmDelete(s.name)">删除</button>
+                        <!-- 操作列双态：编辑中显示 保存/取消，否则显示 改/删除 -->
+                        <template v-if="editingName === s.name">
+                            <button @click="saveEdit">保存</button>
+                            <button class="del-btn" @click="cancelEdit">取消</button>
+                        </template>
+                        <template v-else>
+                            <button class="edit-btn" @click="startEdit(s)">改</button>
+                            <button class="del-btn" @click="confirmDelete(s.name)">删除</button>
+                        </template>
                     </td>
                 </tr>
             </tbody>

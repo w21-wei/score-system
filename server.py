@@ -157,6 +157,40 @@ def api_purge_student(name):
     return jsonify({"message": f"{name} 已彻底删除，无法再还原"})
 
 
+@app.route("/api/scores/<name>", methods=["PUT"])
+def api_update_scores(name):
+    """整体更新学生成绩：先删旧成绩，再插入新成绩（事务保护）。
+    请求体 {"score": 95}。返回：200 成功 / 400 参数不合法 / 404 学生不存在"""
+    data = request.get_json(silent=True) or {}
+    try:
+        score = float(data.get("score"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "成绩必须是数字"}), 400
+    if not (0 <= score <= 100):
+        return jsonify({"error": "成绩必须在 0~100 之间"}), 400
+
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("PRAGMA foreign_keys = ON")
+    row = conn.execute(
+        "SELECT id FROM students WHERE name = ? AND is_deleted = 0", (name,)
+    ).fetchone()
+    if row is None:
+        conn.close()
+        return jsonify({"error": f"学生 {name} 不存在"}), 404
+    try:
+        conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
+        conn.execute(
+            "INSERT INTO scores (student_id, score) VALUES (?, ?)", (row[0], score)
+        )
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        conn.close()
+        return jsonify({"error": "更新失败，已回滚"}), 500
+    conn.close()
+    return jsonify({"message": f"{name} 的成绩已更新为 {score}"})
+
+
 @app.route("/api/stats")
 def api_stats():
     return jsonify(query_stats(query_students()))
