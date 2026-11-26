@@ -2,7 +2,8 @@
      <template> 骨架 | <script> 逻辑 | <style> 皮肤 -->
 <template>
     <div class="app">
-        <h1>学生成绩统计（Vite 工程版）</h1>
+        <h1>学生成绩统计（Vite 工程版 · 热更新已生效 🚀）</h1>
+        <p>这一行文字是通过 Vite HMR 热更新送到你浏览器里的 —— 你没有按刷新。</p>
         <p v-if="students.length === 0">正在从接口加载数据...</p>
         <ul v-else>
             <!-- v-for 循环渲染，和 CDN 版语法完全一样 -->
@@ -43,7 +44,7 @@ export default {
     font-size: 13px;
 }
 
-.badge.pass { background: #d4efdf; color: #1e8449; }
+.badge.pass { background: #d4efdf; color: #388451; }
 .badge.fail { background: #fadbd8; color: #c0392b; }
 .badge.none { background: #eaeded; color: #7f8c8d; }
 </style>
