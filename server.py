@@ -259,4 +259,4 @@ def api_add_score():
 if __name__ == "__main__":
     # debug=True：代码一改自动重启，报错直接显示在网页上（开发期专用）
     # 监听 127.0.0.1（只有本机能访问）
-    app.run(debug=True, port=5000)
+    app.run(debug=True, host="0.0.0.0", port=5000)
