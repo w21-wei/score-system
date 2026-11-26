@@ -15,15 +15,17 @@
 
 ## 如何运行
 
-### 1. 网页版（推荐，需要 Python 3 + Node.js）
+### 1. 网页版（生产模式，推荐）
 
 ```bash
-python server.py              # 终端 1：启动 API 服务（5000 端口）
 cd frontend
-npm install                   # 仅首次
-npm run dev                   # 终端 2：启动 Vite 前端（5173 端口）
-# 浏览器打开 http://localhost:5173/
+npm run build                 # 前端有改动时重新打包（产物在 frontend/dist/）
+python server.py              # 启动：一个端口（5000）同时提供页面和接口
+# 浏览器打开 http://localhost:5000/
+# 局域网设备访问 http://<本机IP>:5000/（server.py 已监听 0.0.0.0）
 ```
+
+开发前端时才需要 Vite 开发服务器：`cd frontend && npm run dev` → http://localhost:5173（带热更新）。
 
 ### 2. 命令行程序（需要 Python 3）
 
@@ -43,6 +45,7 @@ python recover_student.py 姓名 # 从备份精确救回指定学生
 
 - `export_html.py` 生成 `data.js` 静态数据的旧流程：代码保留作教学
 - `web/` CDN 版网页：已删除，完整代码在 Git 历史（`git log -- web/` 可查）
+- ⚠️ 生产提示：`python server.py` 启动时的 Werkzeug 开发服务器警告，指明真实上线应换 gunicorn/waitress 等生产级服务器（局域网自用无碍）
 
 ## 技术栈版图
 
@@ -97,3 +100,4 @@ score-system/
 9. **第九阶段**：软删除回收站（is_deleted 标记 / trash-restore-purge 接口 / 前端回收站面板 / 数据安全四道防线）
 10. **第十阶段**：网页端 CRUD 完全体（PUT 行内编辑 + backup_db.py 自动备份 + 恢复演练）
 11. **第十一阶段**：Vite 工程化毕业（npm/Vite 脚手架、HMR 热更新、SFC 单文件组件、props/emits 组件通信、完整迁移 + 旧版退役）
+12. **第十二阶段**：部署上线（0.0.0.0 局域网共享、npm run build 生产打包、Flask 托管 dist 单端口生产模式、Werkzeug 警告解读）
