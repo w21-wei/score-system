@@ -47,6 +47,7 @@ def query_students():
                END
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
+        WHERE s.is_deleted = 0
         GROUP BY s.id, s.name
         ORDER BY s.name
     """).fetchall()
@@ -83,17 +84,67 @@ def api_students():
 
 @app.route("/api/students/<name>", methods=["DELETE"])
 def api_delete_student(name):
-    """删除学生及其全部成绩。返回：200 成功 / 404 学生不存在
-    删除顺序铁律（见 DEBUG_HANDBOOK 案例一）：先删子表 scores，再删父表 students。
-    两条 DELETE 在同一事务里，失败整体回滚。"""
+    """软删除：只打标记移入回收站，不真删。
+    返回：200 移入成功 / 404 学生不存在（或已在回收站）"""
     conn = sqlite3.connect(DB_FILE)
-    conn.execute("PRAGMA foreign_keys = ON")
     row = conn.execute(
-        "SELECT id FROM students WHERE name = ?", (name,)
+        "SELECT id FROM students WHERE name = ? AND is_deleted = 0", (name,)
     ).fetchone()
     if row is None:
         conn.close()
-        return jsonify({"error": f"学生 {name} 不存在"}), 404
+        return jsonify({"error": f"学生 {name} 不存在（或已在回收站）"}), 404
+    conn.execute("UPDATE students SET is_deleted = 1 WHERE id = ?", (row[0],))
+    conn.commit()
+    conn.close()
+    return jsonify({"message": f"已将 {name} 移入回收站，可随时还原"})
+
+
+@app.route("/api/trash")
+def api_trash():
+    """回收站列表：所有被打删除标记的学生"""
+    conn = sqlite3.connect(DB_FILE)
+    rows = conn.execute(
+        "SELECT id, name FROM students WHERE is_deleted = 1 ORDER BY name"
+    ).fetchall()
+    conn.close()
+    return jsonify([{"id": i, "name": n} for i, n in rows])
+
+
+@app.route("/api/students/<name>/restore", methods=["POST"])
+def api_restore_student(name):
+    """从回收站还原。返回：200 还原成功 / 404 不在回收站 / 409 同名冲突"""
+    conn = sqlite3.connect(DB_FILE)
+    row = conn.execute(
+        "SELECT id FROM students WHERE name = ? AND is_deleted = 1", (name,)
+    ).fetchone()
+    if row is None:
+        conn.close()
+        return jsonify({"error": f"回收站里没有 {name}"}), 404
+    error = None
+    try:
+        conn.execute("UPDATE students SET is_deleted = 0 WHERE id = ?", (row[0],))
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        error = f"无法还原：已存在另一个 {name}"
+    finally:
+        conn.close()
+    if error:
+        return jsonify({"error": error}), 409
+    return jsonify({"message": f"已还原 {name}"})
+
+
+@app.route("/api/trash/<name>", methods=["DELETE"])
+def api_purge_student(name):
+    """彻底删除（清空回收站时才用）。真删：先删成绩，再删人，事务保护。"""
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("PRAGMA foreign_keys = ON")
+    row = conn.execute(
+        "SELECT id FROM students WHERE name = ? AND is_deleted = 1", (name,)
+    ).fetchone()
+    if row is None:
+        conn.close()
+        return jsonify({"error": f"回收站里没有 {name}"}), 404
     try:
         conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
         conn.execute("DELETE FROM students WHERE id = ?", (row[0],))
@@ -103,7 +154,7 @@ def api_delete_student(name):
         conn.close()
         return jsonify({"error": f"删除失败，已回滚：{e}"}), 500
     conn.close()
-    return jsonify({"message": f"已删除学生 {name} 及其全部成绩"})
+    return jsonify({"message": f"{name} 已彻底删除，无法再还原"})
 
 
 @app.route("/api/stats")
@@ -121,17 +172,25 @@ def api_add_student():
         return jsonify({"error": "姓名不能为空"}), 400
 
     conn = sqlite3.connect(DB_FILE)
-    error = None
-    try:
-        conn.execute("INSERT INTO students (name) VALUES (?)", (name,))
-        conn.commit()
-    except sqlite3.IntegrityError:
-        error = f"学生 {name} 已存在"
-    finally:
+    existing = conn.execute(
+        "SELECT id, is_deleted FROM students WHERE name = ?", (name,)
+    ).fetchone()
+    if existing:
         conn.close()
+        if existing[1] == 1:
+            # 同名的人在回收站里：自动还原，而不是报错
+            conn = sqlite3.connect(DB_FILE)
+            conn.execute(
+                "UPDATE students SET is_deleted = 0 WHERE id = ?", (existing[0],)
+            )
+            conn.commit()
+            conn.close()
+            return jsonify({"message": f"{name} 原本在回收站，已自动还原"}), 200
+        return jsonify({"error": f"学生 {name} 已存在"}), 409
 
-    if error:
-        return jsonify({"error": error}), 409  # Conflict：资源冲突
+    conn.execute("INSERT INTO students (name) VALUES (?)", (name,))
+    conn.commit()
+    conn.close()
     return jsonify({"message": f"已添加学生：{name}"}), 201  # Created
 
 

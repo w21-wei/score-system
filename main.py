@@ -30,8 +30,9 @@ def init_db(conn):
     """
     conn.execute("""
         CREATE TABLE IF NOT EXISTS students (
-            id   INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT    NOT NULL UNIQUE
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT    NOT NULL UNIQUE,
+            is_deleted INTEGER NOT NULL DEFAULT 0
         )
     """)
     conn.execute("""
