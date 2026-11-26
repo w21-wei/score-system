@@ -10,12 +10,14 @@ createApp({
     // 它们一变化，用到它们的页面位置自动更新（响应式）。
     data() {
         return {
-            students: [],   // 先空着：页面打开时接口数据还没回来
+            students: [],   // 在读学生（is_deleted = 0）
             classStats: { total: null, maxAvg: null, avg: null },
             keyword: "",    // 搜索关键字，v-model 双向绑定到输入框
             newName: "",    // 表单：新学生姓名
             newScore: "",   // 表单：新成绩
             message: "",    // 操作反馈文字
+            trash: [],      // 回收站：被打删除标记的学生
+            showTrash: false, // 回收站面板开/关
         };
     },
 
@@ -32,12 +34,14 @@ createApp({
 
     // methods：模板里 @click / {{ }} 能调用的函数
     methods: {
-        // 从接口重新拉取全部数据（页面打开、提交成功后都会调用）
+        // 从接口重新拉取全部数据（在读 + 回收站 + 统计）
         async refresh() {
             const res = await fetch("/api/students");
             this.students = await res.json();
             const res2 = await fetch("/api/stats");
             this.classStats = await res2.json();
+            const res3 = await fetch("/api/trash");
+            this.trash = await res3.json();
         },
 
         // 提交表单：先加学生（已存在不中断），再录成绩，最后刷新
@@ -85,6 +89,28 @@ createApp({
             if (res.ok) {
                 await this.refresh();  // 数据变了 → 重新拉取 → 页面自动更新
             }
+        },
+
+        // 从回收站还原
+        async restoreStudent(name) {
+            const res = await fetch(
+                `/api/students/${encodeURIComponent(name)}/restore`,
+                { method: "POST" }
+            );
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) await this.refresh();
+        },
+
+        // 彻底删除：真删，不可还原，必须二次确认
+        async purgeStudent(name) {
+            if (!confirm(`彻底删除 ${name}？此操作不可恢复！`)) return;
+            const res = await fetch(`/api/trash/${encodeURIComponent(name)}`, {
+                method: "DELETE",
+            });
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) await this.refresh();
         },
 
         sortByAvg() {

@@ -48,6 +48,32 @@ body {
     text-decoration: underline;
 }
 
+/* ===== 回收站面板 ===== */
+
+.trash-panel {
+    background: #fef9e7;            /* 淡黄底：和正常区域区分开 */
+    border: 1px dashed #f0c419;     /* 虚线边框：示意"临时存放区" */
+    border-radius: 8px;
+    padding: 12px 24px;
+    margin-top: 16px;
+    max-width: 480px;
+}
+
+.trash-panel table {
+    box-shadow: none;
+    width: 100%;
+}
+
+.trash-panel button {
+    margin-right: 8px;
+    padding: 4px 12px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    background: #3498db;
+    color: #ffffff;
+}
+
 /* ===== 统计卡片区域 ===== */
 
 /* 父容器：flex 让三个卡片排成一行 */
