@@ -8,6 +8,7 @@
                 <th>门数</th>
                 <th>平均分</th>
                 <th>状态</th>
+                <th>操作</th>
             </tr>
         </thead>
         <tbody>
@@ -16,6 +17,11 @@
                 <td>{{ s.count }}</td>
                 <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
                 <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
+                <td>
+                    <!-- $emit('remove', 名字)：向父组件广播"用户想删这个人"，
+                         自己不执行删除 —— 删不删、怎么删是父组件的事 -->
+                    <button class="del-btn" @click="$emit('remove', s.name)">删除</button>
+                </td>
             </tr>
         </tbody>
     </table>
@@ -26,6 +32,8 @@ export default {
     props: {
         students: { type: Array, required: true },
     },
+    // emits：声明本组件会向父组件广播的事件名单
+    emits: ['remove'],
 };
 </script>
 
