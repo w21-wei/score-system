@@ -1,5 +1,6 @@
-<!-- 子组件：纯展示。只接收 students（筛选后的数组），画出完整表格。
-     没有任何按钮和业务逻辑 —— 那些留给后面的子步。 -->
+<!-- 子组件：表格展示 + 行内编辑 UI。
+     编辑框的开关状态是本组件自己的"局部状态"；
+     保存时通过 $emit('update', 数据) 把新成绩交给父组件调接口。 -->
 <template>
     <table>
         <thead>
@@ -15,12 +16,26 @@
             <tr v-for="s in students" :key="s.name">
                 <td>{{ s.name }}</td>
                 <td>{{ s.count }}</td>
-                <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
+                <!-- 平均分格双态：正在编辑的行显示输入框 -->
+                <td>
+                    <input
+                        v-if="editingName === s.name"
+                        v-model="editScore"
+                        class="edit-input"
+                        @keyup.enter="saveEdit"
+                    >
+                    <span v-else>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</span>
+                </td>
                 <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
                 <td>
-                    <!-- $emit('remove', 名字)：向父组件广播"用户想删这个人"，
-                         自己不执行删除 —— 删不删、怎么删是父组件的事 -->
-                    <button class="del-btn" @click="$emit('remove', s.name)">删除</button>
+                    <template v-if="editingName === s.name">
+                        <button @click="saveEdit">保存</button>
+                        <button class="del-btn" @click="cancelEdit">取消</button>
+                    </template>
+                    <template v-else>
+                        <button class="edit-btn" @click="startEdit(s)">改</button>
+                        <button class="del-btn" @click="$emit('remove', s.name)">删除</button>
+                    </template>
                 </td>
             </tr>
         </tbody>
@@ -32,8 +47,33 @@ export default {
     props: {
         students: { type: Array, required: true },
     },
-    // emits：声明本组件会向父组件广播的事件名单
-    emits: ['remove'],
+    emits: ['remove', 'update'],
+    data() {
+        return {
+            editingName: null, // 正在编辑谁（局部 UI 状态）
+            editScore: "",     // 编辑框里的新成绩
+        };
+    },
+    methods: {
+        startEdit(s) {
+            this.editingName = s.name;
+            this.editScore = s.avg === null ? "" : s.avg; // 预填当前分数
+        },
+        cancelEdit() {
+            this.editingName = null;
+            this.editScore = "";
+        },
+        saveEdit() {
+            const score = parseFloat(this.editScore);
+            if (isNaN(score) || score < 0 || score > 100) {
+                alert("请输入 0~100 的数字成绩");
+                return;
+            }
+            // 校验通过 → 广播"更新"事件并携带数据 → 父组件调 PUT 接口
+            this.$emit('update', { name: this.editingName, score: score });
+            this.cancelEdit();
+        },
+    },
 };
 </script>
 
@@ -62,6 +102,35 @@ td {
 
 tbody tr:hover {
     background: #eaf4fd;
+}
+
+.del-btn {
+    background: none;
+    border: none;
+    color: #c0392b;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.del-btn:hover { text-decoration: underline; }
+
+.edit-btn {
+    background: none;
+    border: none;
+    color: #3498db;
+    cursor: pointer;
+    font-size: 13px;
+    margin-right: 8px;
+}
+
+.edit-btn:hover { text-decoration: underline; }
+
+.edit-input {
+    width: 64px;
+    padding: 4px 6px;
+    border: 1px solid #3498db;
+    border-radius: 4px;
+    outline: none;
 }
 
 .badge {

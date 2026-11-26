@@ -1,7 +1,10 @@
-<!-- 父组件：取数据、搜索筛选、响应子组件的事件（删除/还原/彻底删除） -->
+<!-- 根组件：只负责取数据、搜索筛选、响应所有子组件的事件、调接口 -->
 <template>
     <div class="app">
         <h1>学生成绩统计（Vite 工程版）</h1>
+
+        <!-- 组件化后的页面结构：每个功能一个组件，App 只做编排 -->
+        <AddForm @refresh="refresh" />
 
         <input
             v-model="keyword"
@@ -11,15 +14,17 @@
 
         <p v-if="message" class="msg">{{ message }}</p>
 
-        <p v-if="students.length === 0">正在从接口加载数据...</p>
+        <p v-if="students.length === 0 && trash.length === 0">正在从接口加载数据...</p>
 
-        <!-- @remove：监听子组件广播的"删除"事件，交给 handleRemove 处理 -->
-        <StudentList v-else :students="filtered" @remove="handleRemove" />
+        <StudentList
+            v-else
+            :students="filtered"
+            @remove="handleRemove"
+            @update="handleUpdate"
+        />
 
-        <!-- 回收站开关 -->
         <button @click="showTrash = !showTrash">♻️ 回收站（{{ trash.length }}）</button>
 
-        <!-- v-if 条件渲染 + 两个事件监听 -->
         <TrashPanel
             v-if="showTrash"
             :trash="trash"
@@ -30,19 +35,20 @@
 </template>
 
 <script>
+import AddForm from './components/AddForm.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
 
 export default {
-    components: { StudentList, TrashPanel },
+    components: { AddForm, StudentList, TrashPanel },
 
     data() {
         return {
             students: [],
-            trash: [],        // 回收站列表
-            showTrash: false, // 回收站面板开关
+            trash: [],
+            showTrash: false,
             keyword: "",
-            message: "",      // 操作反馈
+            message: "",   // 全局操作反馈（删除/还原/更新等）
         };
     },
 
@@ -59,7 +65,6 @@ export default {
     },
 
     methods: {
-        // 拉取全部数据：在读 + 回收站
         async refresh() {
             const res = await fetch("/api/students");
             this.students = await res.json();
@@ -67,11 +72,22 @@ export default {
             this.trash = await res2.json();
         },
 
-        // 子组件喊"remove"时被调用：确认后调软删除接口
         async handleRemove(name) {
             if (!confirm(`确定将 ${name} 移入回收站吗？`)) return;
             const res = await fetch(`/api/students/${encodeURIComponent(name)}`, {
                 method: "DELETE",
+            });
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) await this.refresh();
+        },
+
+        // 子组件行内编辑保存后广播 update，这里调 PUT 接口
+        async handleUpdate({ name, score }) {
+            const res = await fetch(`/api/scores/${encodeURIComponent(name)}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ score: score }),
             });
             const result = await res.json();
             this.message = result.message || result.error;
@@ -88,7 +104,6 @@ export default {
             if (res.ok) await this.refresh();
         },
 
-        // 彻底删除：不可逆，二次确认
         async handlePurge(name) {
             if (!confirm(`彻底删除 ${name}？此操作不可恢复！`)) return;
             const res = await fetch(`/api/trash/${encodeURIComponent(name)}`, {

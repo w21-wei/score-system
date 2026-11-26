@@ -1,0 +1,85 @@
+<!-- 添加表单组件：收集输入、调接口，成功后广播 refresh 让父组件刷新数据 -->
+<template>
+    <div class="form">
+        <input v-model="newName" placeholder="姓名">
+        <input v-model="newScore" placeholder="成绩 0~100">
+        <button @click="submitForm">添加学生并录成绩</button>
+        <span class="msg">{{ message }}</span>
+    </div>
+</template>
+
+<script>
+export default {
+    data() {
+        return {
+            newName: "",
+            newScore: "",
+            message: "",  // 表单自己的反馈文字（局部状态，不干扰全局）
+        };
+    },
+    emits: ['refresh'],
+    methods: {
+        async submitForm() {
+            const name = this.newName.trim();
+            const score = parseFloat(this.newScore);
+            if (!name || isNaN(score) || score < 0 || score > 100) {
+                this.message = "请填写姓名和 0~100 的数字成绩";
+                return;
+            }
+            // fetch POST 三件套：method + headers + body
+            await fetch("/api/students", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: name }),
+            });
+            const res = await fetch("/api/scores", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: name, score: score }),
+            });
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) {
+                this.newName = "";
+                this.newScore = "";
+                this.$emit('refresh');  // 通知父组件重新拉数据
+            }
+        },
+    },
+};
+</script>
+
+<style scoped>
+.form {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.form input {
+    padding: 8px 12px;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    outline: none;
+}
+
+.form input:focus {
+    border-color: #3498db;
+}
+
+.form button {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: #3498db;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.msg {
+    font-size: 13px;
+    color: #e67e22;
+}
+</style>
