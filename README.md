@@ -7,26 +7,34 @@
 
 - 命令行程序：添加学生、录入成绩（含校验）、删除学生、统计视图、平均分筛选（完整 CRUD）
 - 数据存储：SQLite 数据库（主键/外键/UNIQUE/CHECK 约束 + 事务）
-- 网页界面：Vue 3 渲染成绩表格与统计卡片，支持排序、实时搜索（v-model + computed）
-- 数据流：Python 从数据库读数 → 生成 `web/data.js` → 浏览器展示
+- 后端接口：Flask 提供 REST API（GET 查询 + POST 写入，状态码 201/400/404/409）
+- 网页界面：Vue 3 渲染成绩表格与统计卡片，支持排序、实时搜索、**网页表单直接写数据库**
+- 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
 
 ## 如何运行
 
-### 1. 命令行程序（需要 Python 3）
+### 1. 网页版（推荐，需要 Python 3 + Flask）
+
+```bash
+python server.py
+# 然后浏览器打开 http://127.0.0.1:5000/
+```
+
+网页 = Vue 前端 + Flask 接口 + SQLite 实时读写。在表单里添加的学生会真实写入数据库。
+
+### 2. 命令行程序（需要 Python 3）
 
 ```bash
 python main.py
 ```
 
-### 2. 网页界面（无需安装任何东西）
-
-直接双击打开 `web/index.html`。
-
-### 3. 数据库改动后同步网页
+### 3. 历史方案（已退役，仅作教学保留）
 
 ```bash
-python export_html.py   # 重新生成 web/data.js，然后刷新网页
+python export_html.py   # 旧方案：生成 web/data.js 静态数据文件
 ```
+
+现在 `app.js` 直接 `fetch()` 接口取数，`data.js` 不再被使用。
 
 ## 技术栈版图
 
@@ -34,8 +42,9 @@ python export_html.py   # 重新生成 web/data.js，然后刷新网页
 |----|------|-------------|
 | 语言 | Python 3 | 基础语法、函数、异常、文件/JSON、sqlite3 |
 | 数据 | SQL | CRUD、约束、JOIN/GROUP BY/AVG/HAVING、事务、防注入 |
+| 后端 | Flask | 路由、jsonify、request、REST 风格、状态码 201/400/404/409、静态托管 |
 | 界面 | HTML/CSS/JS | 表格骨架、盒模型/flex、DOM、事件、排序/筛选 |
-| 框架 | Vue 3（CDN 版） | createApp、响应式、v-for/v-model/@click/:class、computed |
+| 框架 | Vue 3（CDN 版） | createApp、响应式、v-for/v-model/@click/:class、computed、生命周期 mounted、fetch 异步 |
 | 工程 | Git | init/commit/branch/merge/log/diff、分支生命周期 |
 | 排错 | Debug 方法论 | 三层排错武器库，见 [DEBUG_HANDBOOK.md](DEBUG_HANDBOOK.md) |
 
@@ -44,12 +53,13 @@ python export_html.py   # 重新生成 web/data.js，然后刷新网页
 ```
 score-system/
 ├── main.py            # 命令行主程序（CRUD + SQLite）
-├── export_html.py     # 数据库 → web/data.js 生成脚本（生成物勿手改）
+├── server.py          # Flask 后端：REST API + 托管网页（当前主力运行方式）
+├── export_html.py     # （已退役）旧方案：生成 data.js 的脚本，教学保留
 ├── web/
-│   ├── index.html     # Vue 版页面骨架
-│   ├── style.css      # 样式（卡片/flex/徽章/动效）
-│   ├── data.js        # ⚠️ 由 export_html.py 生成，勿手改
-│   ├── app.js         # Vue 应用（数据绑定 + 搜索 + 排序）
+│   ├── index.html     # Vue 版页面骨架（含添加表单）
+│   ├── style.css      # 样式（卡片/flex/徽章/动效/表单）
+│   ├── data.js        # ⚠️ 已退役的历史生成物
+│   ├── app.js         # Vue 应用（fetch 取数 + 搜索 + 排序 + 提交表单）
 │   └── vue.global.js  # Vue 3 本地开发版
 ├── sql_practice.py    # SQL 练习（SELECT/WHERE/JOIN/排行榜）
 ├── sql_concepts.py    # 概念实测脚本（JOIN/WHERE/GROUP BY/AVG/HAVING）
@@ -67,3 +77,4 @@ score-system/
 5. **第五阶段**：前端三件套启动（静态页 → JS 渲染 → CSS 卡片）
 6. **第六阶段**：Python 生成网页数据（技术栈会师）
 7. **第七阶段**：Vue 化（数据绑定/搜索/Debug 两案）+ 全栈手册沉淀
+8. **第八阶段**：Flask 后端接口上线（GET/POST + 网页表单直写数据库，端到端亲手实测）
