@@ -1,22 +1,23 @@
-<!-- 第一个 .vue 单文件组件：三段式结构
-     <template> 骨架 | <script> 逻辑 | <style> 皮肤 -->
+<!-- 父组件：负责"取数据 + 分发给子组件"。列表怎么画，是 StudentList 的事。 -->
 <template>
     <div class="app">
-        <h1>学生成绩统计（Vite 工程版 · 热更新已生效 🚀）</h1>
+        <h1>学生成绩统计（Vite 工程版 · 热更新已生效 ✨）</h1>
         <p>这一行文字是通过 Vite HMR 热更新送到你浏览器里的 —— 你没有按刷新。</p>
+
+        <!-- :students 是 v-bind:students 的简写：把父组件的数据传给子组件的 props -->
         <p v-if="students.length === 0">正在从接口加载数据...</p>
-        <ul v-else>
-            <!-- v-for 循环渲染，和 CDN 版语法完全一样 -->
-            <li v-for="s in students" :key="s.name">
-                {{ s.name }} — {{ s.avg === null ? '暂无' : s.avg.toFixed(1) }} 分
-                <span class="badge" :class="s.status">{{ s.statusText }}</span>
-            </li>
-        </ul>
+        <StudentList v-else :students="students" />
     </div>
 </template>
 
 <script>
+// 组件要先 import 进来才能在模板里使用
+import StudentList from './components/StudentList.vue'
+
 export default {
+    // components：注册本模板里要用到的子组件
+    components: { StudentList },
+
     data() {
         return {
             students: [],
@@ -36,15 +37,4 @@ export default {
     max-width: 600px;
     margin: 40px auto;
 }
-
-.badge {
-    display: inline-block;
-    padding: 2px 10px;
-    border-radius: 10px;
-    font-size: 13px;
-}
-
-.badge.pass { background: #d4efdf; color: #388451; }
-.badge.fail { background: #fadbd8; color: #c0392b; }
-.badge.none { background: #eaeded; color: #7f8c8d; }
 </style>
