@@ -188,6 +188,75 @@ SyntaxError: Unexpected token ':'
 
 ---
 
+## 数据安全预案（误删数据怎么补救）
+
+### 先判断删除处于哪个阶段
+```
+DELETE 执行 → 未 commit：rollback() 可救
+           → 已 commit：应用层没救，只能靠下面的防线
+```
+
+### 四道防线
+| 防线 | 本项目状态 |
+|------|-----------|
+| ① 事务回滚 rollback() | ✓ 已有（update_demo.py 演示过） |
+| ② 数据库备份（定期快照 / 事务日志） | ✗ 待建（backup_db.py 计划中） |
+| ③ 软删除回收站（is_deleted 标记 + 还原） | ✓ 已上线（第九阶段） |
+| ④ 删除前确认 confirm() | ✓ 已有（彻底删除还带二次确认） |
+
+### 软删除核心模式
+```sql
+UPDATE students SET is_deleted = 1 WHERE id = 10;   -- "删除"=打标记
+SELECT ... WHERE is_deleted = 0;                     -- 正常查询绕开
+SELECT ... WHERE is_deleted = 1;                     -- 回收站反查
+UPDATE students SET is_deleted = 0 WHERE id = 10;   -- 还原
+DELETE FROM ...                                       -- 彻底删除（真删）
+```
+注意 UNIQUE 约束对回收站的行同样生效 —— 新增同名学生时的标准做法是**自动还原**而不是报错（server.py 已实现）。
+
+---
+
+## 案例六：热重载服务的"编辑中间态"崩溃
+
+### 现象
+连续编辑 `server.py` 的过程中，后台 Flask 服务（debug=True 自动重载）崩溃退出。日志显示：
+```
+IndentationError: expected an indented block after function definition
+```
+
+### 背景事实
+Flask debug 模式带 watchdog：文件一保存就自动重启服务。**它不等你编辑完**。
+
+### 出错过程
+用锚点文本插入新路由时，旧函数被替换成了"只有定义没有函数体"的空壳 → 语法非法 → 重载失败 → 服务退出。
+
+### 修复
+删除重复的空函数壳，`python -m py_compile` 通过后重启服务。
+
+### 规律
+**长驻 + 热重载的服务，编辑中间态是事故高发区。大编辑后先 `py_compile` / `node --check`，再验证服务。后台任务的完整日志（含请求历史）是第一现场。**
+
+---
+
+## 案例七：sqlite3.connect 静默创建空库（误连数据库）
+
+### 现象
+查询脚本报 `no such table: students`，惊疑数据库被清空。
+
+### 背景事实
+`sqlite3.connect(路径)` 在文件不存在时会**静默创建一个空库**，从不报错。脚本若在错误的工作目录下运行，就会在错误位置建出空库。
+
+### 出错过程
+查询命令忘了指定项目目录 → 在上级目录连出一个全新的空 `score.db` → 查不到表。
+
+### 修复
+删除误建的空文件；查询命令显式指定工作目录。
+
+### 规律
+**`connect` 不报错 ≠ 连对了库。排查"查无此表"先确认连接的是哪个文件；关键路径宁可写绝对路径。**
+
+---
+
 ## 附录：本项目更早的 Python 层三案例（第一阶段 Debug 轮）
 
 | 错误类型 | 现象 | 修复 |
