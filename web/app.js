@@ -68,6 +68,25 @@ createApp({
             }
         },
 
+        // 删除前先弹窗确认 —— 删除不可逆，永远问一句
+        confirmDelete(name) {
+            if (confirm(`确定删除 ${name} 吗？其全部成绩将一并删除！`)) {
+                this.deleteStudent(name);
+            }
+        },
+
+        async deleteStudent(name) {
+            // encodeURIComponent：把中文/引号转成 URL 安全编码
+            const res = await fetch(`/api/students/${encodeURIComponent(name)}`, {
+                method: "DELETE",
+            });
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) {
+                await this.refresh();  // 数据变了 → 重新拉取 → 页面自动更新
+            }
+        },
+
         sortByAvg() {
             this.students.sort((a, b) => {
                 if (a.avg === null) return 1;   // 没成绩的排最后

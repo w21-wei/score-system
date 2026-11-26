@@ -49,6 +49,7 @@
                     <th>门数</th>
                     <th>平均分</th>
                     <th>状态</th>
+                    <th>操作</th>
                 </tr>
             </thead>
             <tbody>
@@ -62,6 +63,10 @@
                     <td>{{ s.count }}</td>
                     <td>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</td>
                     <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
+                    <td>
+                        <!-- 删除前 confirm() 弹窗确认，通过才调用 deleteStudent -->
+                        <button class="del-btn" @click="confirmDelete(s.name)">删除</button>
+                    </td>
                 </tr>
             </tbody>
         </table>

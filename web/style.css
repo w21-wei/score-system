@@ -35,6 +35,19 @@ body {
     color: #e67e22;                 /* 操作反馈（成功/失败提示） */
 }
 
+/* 删除按钮：小号红字，克制不抢眼 */
+.del-btn {
+    background: none;
+    border: none;
+    color: #c0392b;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.del-btn:hover {
+    text-decoration: underline;
+}
+
 /* ===== 统计卡片区域 ===== */
 
 /* 父容器：flex 让三个卡片排成一行 */

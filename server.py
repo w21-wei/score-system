@@ -81,6 +81,31 @@ def api_students():
     return jsonify(query_students())
 
 
+@app.route("/api/students/<name>", methods=["DELETE"])
+def api_delete_student(name):
+    """删除学生及其全部成绩。返回：200 成功 / 404 学生不存在
+    删除顺序铁律（见 DEBUG_HANDBOOK 案例一）：先删子表 scores，再删父表 students。
+    两条 DELETE 在同一事务里，失败整体回滚。"""
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("PRAGMA foreign_keys = ON")
+    row = conn.execute(
+        "SELECT id FROM students WHERE name = ?", (name,)
+    ).fetchone()
+    if row is None:
+        conn.close()
+        return jsonify({"error": f"学生 {name} 不存在"}), 404
+    try:
+        conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
+        conn.execute("DELETE FROM students WHERE id = ?", (row[0],))
+        conn.commit()
+    except sqlite3.IntegrityError as e:
+        conn.rollback()
+        conn.close()
+        return jsonify({"error": f"删除失败，已回滚：{e}"}), 500
+    conn.close()
+    return jsonify({"message": f"已删除学生 {name} 及其全部成绩"})
+
+
 @app.route("/api/stats")
 def api_stats():
     return jsonify(query_stats(query_students()))
