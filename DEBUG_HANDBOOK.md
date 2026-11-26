@@ -200,7 +200,7 @@ DELETE 执行 → 未 commit：rollback() 可救
 | 防线 | 本项目状态 |
 |------|-----------|
 | ① 事务回滚 rollback() | ✓ 已有（update_demo.py 演示过） |
-| ② 数据库备份（定期快照 / 事务日志） | ✗ 待建（backup_db.py 计划中） |
+| ② 数据库备份 | ✓ 已上线：`python backup_db.py` 一键快照（sqlite3 backup API 一致性快照，保留最近 10 份），`python backup_db.py restore` 恢复演练 |
 | ③ 软删除回收站（is_deleted 标记 + 还原） | ✓ 已上线（第九阶段） |
 | ④ 删除前确认 confirm() | ✓ 已有（彻底删除还带二次确认） |
 
