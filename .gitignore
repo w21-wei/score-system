@@ -4,6 +4,13 @@ score.db
 backups/
 restored_test.db
 
+# Python 测试与缓存
+__pycache__/
+.pytest_cache/
+
+# Python 虚拟环境
+.venv/
+
 # Python 缓存
 __pycache__/
 *.pyc
