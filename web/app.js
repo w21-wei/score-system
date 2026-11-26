@@ -10,9 +10,9 @@ createApp({
     // 它们一变化，用到它们的页面位置自动更新（响应式）。
     data() {
         return {
-            students: students,       // 来自 data.js（Python 生成）
-            classStats: classStats,   // 来自 data.js
-            keyword: "",              // 搜索关键字，v-model 双向绑定到输入框
+            students: [],   // 先空着：页面打开时接口数据还没回来
+            classStats: { total: null, maxAvg: null, avg: null },
+            keyword: "",    // 搜索关键字，v-model 双向绑定到输入框
         };
     },
 
@@ -43,5 +43,15 @@ createApp({
         fmt(v) {
             return v === null ? "--" : v.toFixed(1);
         },
+    },
+    // mounted：Vue 把页面挂载完成后自动执行一次 —— 发起 HTTP 请求取数据
+    // async/await：用"等待"的写法处理异步请求，比回调嵌套可读性好得多
+    async mounted() {
+        const res = await fetch("/api/students");   // 等 HTTP 响应到达
+        this.students = await res.json();           // 把 JSON 文本解析成数组
+        // students 一变，v-for 自动重画表格（响应式，无需任何手动渲染）
+
+        const res2 = await fetch("/api/stats");
+        this.classStats = await res2.json();        // 卡片数字自动更新
     },
 }).mount("#app"); // 挂载：让 Vue 接管 id="app" 那个 div

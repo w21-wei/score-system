@@ -7,13 +7,28 @@ GET /api/stats     →  返回全班统计（人数/最高分/平均分）
 运行：python server.py，然后浏览器访问 http://127.0.0.1:5000/api/students
 """
 
-from flask import Flask, jsonify
-import sqlite3
+from flask import Flask, jsonify, send_from_directory
+import os
 
 app = Flask(__name__)
 app.json.ensure_ascii = False  # 让中文以原样返回，而不是 \uXXXX 转义
 
 DB_FILE = "score.db"
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+
+
+@app.route("/")
+def index():
+    """访问 http://127.0.0.1:5000/ 时返回网页本体。
+    网页和数据同一个来源（同源），fetch 才不会被浏览器拦截。"""
+    return send_from_directory(WEB_DIR, "index.html")
+
+
+@app.route("/<path:filename>")
+def web_files(filename):
+    """托管网页需要的其他文件：style.css / app.js / vue.global.js。
+    send_from_directory 会检查路径，防止 ../ 攻击。"""
+    return send_from_directory(WEB_DIR, filename)
 
 
 def query_students():

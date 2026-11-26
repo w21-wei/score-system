@@ -59,9 +59,8 @@
         </table>
     </div>
 
-    <!-- 加载顺序：Vue 框架 → data.js(数据) → app.js(应用) -->
+    <!-- 加载顺序：Vue 框架 → app.js（数据不再来自文件，而是 mounted 里 fetch 接口） -->
     <script src="vue.global.js"></script>
-    <script src="data.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
