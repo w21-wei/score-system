@@ -10,19 +10,20 @@
 - 后端接口：Flask 提供 REST API（GET 查询 + POST 写入，状态码 201/400/404/409）
 - 网页界面：Vue 3 渲染成绩表格与统计卡片，支持排序、实时搜索、网页表单直接写数据库、**行内编辑修改成绩**（PUT）
 - 软删除回收站：删除 = 移入回收站，可还原、可彻底删除 —— 误删数据可补救
-- 工程化前端（进行中）：Vite + 单文件组件改造，`frontend/` 目录，已迁移"查 + 实时搜索"
+- 工程化前端：Vite + 单文件组件（`frontend/`），增删改查全部功能已迁移，组件化架构（AddForm/StudentList/TrashPanel）
 - 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
 
 ## 如何运行
 
-### 1. 网页版（推荐，需要 Python 3 + Flask）
+### 1. 网页版（推荐，需要 Python 3 + Node.js）
 
 ```bash
-python server.py
-# 然后浏览器打开 http://127.0.0.1:5000/
+python server.py              # 终端 1：启动 API 服务（5000 端口）
+cd frontend
+npm install                   # 仅首次
+npm run dev                   # 终端 2：启动 Vite 前端（5173 端口）
+# 浏览器打开 http://localhost:5173/
 ```
-
-网页 = Vue 前端 + Flask 接口 + SQLite 实时读写。在表单里添加的学生会真实写入数据库。
 
 ### 2. 命令行程序（需要 Python 3）
 
@@ -30,25 +31,18 @@ python server.py
 python main.py
 ```
 
-### 3. 工程版前端（开发中，需要 Node.js）
+### 3. 数据安全工具
 
 ```bash
-python server.py              # 先启动后端接口（5000 端口）
-cd frontend
-npm install                   # 仅首次
-npm run dev                   # 启动 Vite（5173 端口）
-# 浏览器打开 http://localhost:5173/
+python backup_db.py           # 备份数据库（保留最近 10 份）
+python backup_db.py restore   # 恢复演练
+python recover_student.py 姓名 # 从备份精确救回指定学生
 ```
 
-Vite 会把 `/api` 请求代理到 Flask，无需担心跨域。已迁移：查询 + 实时搜索；迁移中：增删改与回收站。
+### 4. 已退役方案
 
-### 4. 历史方案（已退役，仅作教学保留）
-
-```bash
-python export_html.py   # 旧方案：生成 web/data.js 静态数据文件
-```
-
-现在 `app.js` 直接 `fetch()` 接口取数，`data.js` 不再被使用。
+- `export_html.py` 生成 `data.js` 静态数据的旧流程：代码保留作教学
+- `web/` CDN 版网页：已删除，完整代码在 Git 历史（`git log -- web/` 可查）
 
 ## 技术栈版图
 
@@ -68,22 +62,25 @@ python export_html.py   # 旧方案：生成 web/data.js 静态数据文件
 ```
 score-system/
 ├── main.py            # 命令行主程序（CRUD + SQLite）
-├── server.py          # Flask 后端：REST API + 托管旧版网页
-├── export_html.py     # （已退役）旧方案：生成 data.js 的脚本，教学保留
-├── frontend/          # ⭐ Vite 工程版前端（组件化改造进行中）
+├── server.py          # Flask 后端：纯 REST API（6 接口）
+├── backup_db.py       # 数据库备份 / 恢复演练
+├── recover_student.py # 从备份精确救回指定学生（部分恢复 + id 映射）
+├── export_html.py     # （已退役）旧方案脚本，教学保留
+├── frontend/          # ⭐ Vite 工程版前端（组件化，功能完全体）
 │   ├── package.json   #    依赖清单（vue/vite）
 │   ├── vite.config.js #    Vue 插件 + /api 开发代理
 │   ├── index.html     #    挂载点
 │   └── src/
 │       ├── main.js    #    应用入口
-│       ├── App.vue    #    根组件（取数 + 搜索）
-│       └── components/StudentList.vue  # 学生表格展示组件
-├── web/               # 旧版网页（CDN Vue，功能完整，待退役）
+│       ├── App.vue    #    根组件（编排：取数/搜索/接口调用）
+│       └── components/
+│           ├── AddForm.vue      # 增：表单（POST）
+│           ├── StudentList.vue  # 查/改：表格 + 行内编辑
+│           └── TrashPanel.vue   # 删：回收站
 ├── sql_practice.py    # SQL 练习（SELECT/WHERE/JOIN/排行榜）
 ├── sql_concepts.py    # 概念实测脚本（JOIN/WHERE/GROUP BY/AVG/HAVING）
 ├── join_compare.py    # INNER JOIN vs LEFT JOIN 对比演示
 ├── update_demo.py     # UPDATE + 事务回滚演示
-├── backup_db.py       # 数据库备份与恢复演练
 └── DEBUG_HANDBOOK.md  # 全栈 Debug 手册（7 案例 + 数据安全预案）
 ```
 
@@ -99,4 +96,4 @@ score-system/
 8. **第八阶段**：Flask 后端接口上线（GET/POST + 网页表单直写数据库，端到端亲手实测）
 9. **第九阶段**：软删除回收站（is_deleted 标记 / trash-restore-purge 接口 / 前端回收站面板 / 数据安全四道防线）
 10. **第十阶段**：网页端 CRUD 完全体（PUT 行内编辑 + backup_db.py 自动备份 + 恢复演练）
-11. **第十一阶段（进行中）**：Vite 工程化改造（npm/Vite 脚手架、HMR 热更新、SFC 单文件组件、props 组件拆分、开发代理）
+11. **第十一阶段**：Vite 工程化毕业（npm/Vite 脚手架、HMR 热更新、SFC 单文件组件、props/emits 组件通信、完整迁移 + 旧版退役）
