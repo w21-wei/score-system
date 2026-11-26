@@ -11,6 +11,7 @@
 - 网页界面：Vue 3 渲染成绩表格与统计卡片，支持排序、实时搜索、网页表单直接写数据库、**行内编辑修改成绩**（PUT）
 - 软删除回收站：删除 = 移入回收站，可还原、可彻底删除 —— 误删数据可补救
 - 工程化前端：Vite + 单文件组件（`frontend/`），增删改查全部功能已迁移，组件化架构（AddForm/StudentList/TrashPanel）
+- 自动化测试：pytest + 8 个接口测试（test_client + 隔离副本数据库，0.2 秒全量回归）
 - 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
 
 ## 如何运行
@@ -33,7 +34,13 @@ python server.py              # 启动：一个端口（5000）同时提供页�
 python main.py
 ```
 
-### 3. 数据安全工具
+### 3. 质量检查（改代码后必跑）
+
+```bash
+python -m pytest tests/ -v    # 8 个接口测试，0.2 秒全量回归
+```
+
+### 4. 数据安全工具
 
 ```bash
 python backup_db.py           # 备份数据库（保留最近 10 份）
@@ -41,7 +48,7 @@ python backup_db.py restore   # 恢复演练
 python recover_student.py 姓名 # 从备份精确救回指定学生
 ```
 
-### 4. 已退役方案
+### 5. 已退役方案
 
 - `export_html.py` 生成 `data.js` 静态数据的旧流程：代码保留作教学
 - `web/` CDN 版网页：已删除，完整代码在 Git 历史（`git log -- web/` 可查）
@@ -58,6 +65,7 @@ python recover_student.py 姓名 # 从备份精确救回指定学生
 | 框架 | Vue 3 | createApp、响应式、v-for/v-model/@click/:class/v-if/v-else、computed、生命周期 mounted、fetch 异步、props 父传子、单文件组件 .vue |
 | 前端工程 | Node/npm/Vite | package.json、依赖安装、开发代理、HMR 热更新、node_modules 排除 |
 | 工程 | Git | init/commit/branch/merge/log/diff、分支生命周期 |
+| 测试 | pytest | test_client、fixture/monkeypatch/tmp_path、断言、测试隔离（副本数据库） |
 | 排错 | Debug 方法论 | 三层排错武器库，见 [DEBUG_HANDBOOK.md](DEBUG_HANDBOOK.md) |
 
 ## 文件结构
@@ -101,3 +109,4 @@ score-system/
 10. **第十阶段**：网页端 CRUD 完全体（PUT 行内编辑 + backup_db.py 自动备份 + 恢复演练）
 11. **第十一阶段**：Vite 工程化毕业（npm/Vite 脚手架、HMR 热更新、SFC 单文件组件、props/emits 组件通信、完整迁移 + 旧版退役）
 12. **第十二阶段**：部署上线（0.0.0.0 局域网共享、npm run build 生产打包、Flask 托管 dist 单端口生产模式、Werkzeug 警告解读）
+13. **第十三阶段**：自动化测试（pytest 基建、8 个接口测试、隔离副本数据库、抓 bug 实战演示）
