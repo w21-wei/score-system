@@ -3,6 +3,14 @@
 > 目标：让系统获得一个 24 小时在线的公网地址 `https://你的用户名.pythonanywhere.com`
 > 原理：平台在云端运行 `server.py`（WSGI 方式），SQLite + 打包前端全部随之上云
 
+## ✅ 部署记录（2026-11-27 已上线）
+
+- 线上地址：`https://gl123.pythonanywhere.com`
+- 上线过程踩坑两个（均已记入下方常见问题）：
+  1. Windows Compress-Archive 反斜杠 zip 路径 → Linux 解压出怪文件名（已改用 python zipfile 重建）
+  2. 相对路径 `score.db` 依赖工作目录 → 云端 CWD 不同导致 500（已改绝对路径，见 DEBUG_HANDBOOK 案例七）
+- 公网写入实测：通过公网新增学生成功，全链路验证通过
+
 ## 上传清单（已打好在 deploy.zip）
 
 | 文件 | 作用 |
