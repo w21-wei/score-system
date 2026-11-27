@@ -14,7 +14,9 @@ import sqlite3
 app = Flask(__name__)
 app.json.ensure_ascii = False  # 让中文以原样返回，而不是 \uXXXX 转义
 
-DB_FILE = "score.db"
+DB_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "score.db"
+)
 DIST_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "frontend", "dist"
 )
