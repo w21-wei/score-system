@@ -16,6 +16,7 @@
 - 审计历史：score_history 追加式日志表（录入/更新/彻底删除自动留痕）+ 界面历史查询（HistoryPanel 组件）
 - 分页：LIMIT/OFFSET + 服务端搜索 q + 分页信封 + 前端页码控件（防抖 + 页边界自动修正）
 - 导出 Excel：openpyxl 内存生成双工作表（学生成绩 + 变更历史），send_file 附件下载
+- 操作者记录：审计表 operator 列（幂等 ALTER 迁移），登录用户自动写入历史
 - 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
 
 ## 如何运行
@@ -120,3 +121,4 @@ score-system/
 15. **第十五阶段**：审计历史（score_history 追加式日志表、三记录点、HistoryPanel 界面、测试扩至 12 项、云端"忘打包"坑复盘）
 16. **第十六阶段**：分页（LIMIT/OFFSET 实战、服务端搜索 q、分页信封、前端页码控件 + 防抖 + 页边界自动修正、测试扩至 14 项）
 17. **第十七阶段**：导出 Excel（openpyxl 内存生成双工作表、send_file 附件下载、PK 魔数测试、测试扩至 15 项）
+18. **第十八阶段**：操作者记录（ALTER TABLE 幂等迁移、登录用户写入审计、HistoryPanel 操作者列）
