@@ -4,11 +4,18 @@
 铁律：测试用真实数据库的"副本"（tmp_path 临时目录），绝不污染 score.db。
 """
 
+import base64
 import shutil
 
 import pytest
 
 import server
+
+CREDS = ("admin", "changeme2026")  # 与 server.py 的本地默认一致
+AUTH_HEADER = {
+    "Authorization": "Basic "
+    + base64.b64encode(f"{CREDS[0]}:{CREDS[1]}".encode()).decode()
+}
 
 
 @pytest.fixture()
@@ -22,7 +29,31 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "DB_FILE", str(test_db))
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:
+        # 简单可靠的方案：包一层 open，让每个请求自动携带登录证件
+        orig_open = c.open
+
+        def open_with_auth(*args, **kwargs):
+            headers = kwargs.pop("headers", None) or {}
+            headers.setdefault("Authorization", AUTH_HEADER["Authorization"])
+            return orig_open(*args, headers=headers, **kwargs)
+
+        c.open = open_with_auth
         yield c
+
+
+# ---------- 认证 ----------
+
+def test_unauthenticated_request_rejected(client):
+    # 显式带一个空的 Authorization（覆盖包装器的默认证件）→ 必须被 401 拒绝
+    r = client.get("/api/students", headers={"Authorization": ""})
+    assert r.status_code == 401
+    assert "WWW-Authenticate" in r.headers
+
+
+def test_wrong_password_rejected(client):
+    bad = base64.b64encode(b"admin:wrongpass").decode()
+    r = client.get("/api/students", headers={"Authorization": f"Basic {bad}"})
+    assert r.status_code == 401
 
 
 # ---------- 查（GET）----------

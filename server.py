@@ -17,6 +17,31 @@ app.json.ensure_ascii = False  # 让中文以原样返回，而不是 \uXXXX 转
 DB_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "score.db"
 )
+
+# 登录凭据：密码从环境变量读取（安全原则：密钥不进代码）。
+# 本地默认 admin/changeme2026；云端部署时在 WSGI 文件里用
+# os.environ["APP_PASSWORD"] = "真密码" 覆盖。
+APP_USER = os.environ.get("APP_USER", "admin")
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "changeme2026")
+
+
+@app.before_request
+def require_basic_auth():
+    """门卫钩子：每个请求进门之前先查证件。
+    没带证件或证件不对 → 401 + WWW-Authenticate 标记，
+    浏览器收到后会自动弹出用户名/密码框。"""
+    auth = request.authorization
+    if (
+        auth
+        and auth.username == APP_USER
+        and auth.password == APP_PASSWORD
+    ):
+        return None  # 证件有效，放行
+    return (
+        jsonify({"error": "需要登录"}),
+        401,
+        {"WWW-Authenticate": 'Basic realm="ScoreSystem"'},
+    )
 DIST_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "frontend", "dist"
 )
