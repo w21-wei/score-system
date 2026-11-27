@@ -58,14 +58,41 @@ def test_wrong_password_rejected(client):
 
 # ---------- 查（GET）----------
 
-def test_get_students_returns_list(client):
-    r = client.get("/api/students")
+def test_get_students_returns_envelope(client):
+    r = client.get("/api/students", query_string={"per_page": 100})
     assert r.status_code == 200
     data = r.get_json()
-    assert isinstance(data, list)
-    assert len(data) > 0
-    for item in data:
+    assert {"students", "total", "page", "per_page", "total_pages"} <= set(data)
+    assert isinstance(data["students"], list)
+    assert len(data["students"]) > 0
+    assert data["total"] == len(data["students"])  # 每页够大时总数=本页行数
+    for item in data["students"]:
         assert {"name", "count", "avg", "status", "statusText"} <= set(item)
+
+
+def test_pagination_math(client):
+    # 教训：测试禁止硬编码"库里应有几人"——真实数据会变，
+    # 正确做法是先动态取基线（base），断言用 base ± 增量。
+    base = client.get("/api/students", query_string={"per_page": 100}).get_json()["total"]
+    client.post("/api/students", json={"name": "测试同学"})
+    total = base + 1
+    r = client.get("/api/students", query_string={"page": 1, "per_page": 3})
+    data = r.get_json()
+    assert data["page"] == 1 and data["per_page"] == 3
+    assert len(data["students"]) == 3
+    assert data["total"] == total
+    assert data["total_pages"] == (total + 2) // 3  # 5 行/每页3 → 2 页（向上取整）
+    r2 = client.get("/api/students", query_string={"page": 2, "per_page": 3})
+    # 第 2 页：LIMIT 3 决定最多 3 行；剩余行数可能不足 3
+    assert len(r2.get_json()["students"]) == min(3, total - 3)
+
+
+def test_search_q_server_side(client):
+    client.post("/api/students", json={"name": "测试同学"})
+    r = client.get("/api/students", query_string={"q": "测试"})
+    data = r.get_json()
+    assert data["total"] == 1
+    assert data["students"][0]["name"] == "测试同学"
 
 
 def test_get_stats(client):
@@ -107,8 +134,8 @@ def test_update_scores_replaces(client):
     r = client.put("/api/scores/测试同学", json={"score": 90})
     assert r.status_code == 200
     # 整体替换语义：平均分应变成 90 而不是 (60+90)/2
-    students = client.get("/api/students").get_json()
-    target = [s for s in students if s["name"] == "测试同学"][0]
+    data = client.get("/api/students", query_string={"per_page": 100}).get_json()
+    target = [s for s in data["students"] if s["name"] == "测试同学"][0]
     assert target["avg"] == 90.0
 
 
@@ -120,21 +147,25 @@ def test_soft_delete_restore_purge_cycle(client):
 
     # 软删除：从在读消失，出现在回收站
     assert client.delete("/api/students/测试同学").status_code == 200
-    assert "测试同学" not in [s["name"] for s in client.get("/api/students").get_json()]
-    assert "测试同学" in [s["name"] for s in client.get("/api/trash").get_json()]
+    names = [s["name"] for s in
+             client.get("/api/students", query_string={"per_page": 100}).get_json()["students"]]
+    assert "测试同学" not in names
+    trash = [s["name"] for s in client.get("/api/trash").get_json()]
+    assert "测试同学" in trash
 
     # 还原：回到在读，回收站清空
     assert client.post("/api/students/测试同学/restore").status_code == 200
-    assert "测试同学" in [s["name"] for s in client.get("/api/students").get_json()]
+    names = [s["name"] for s in
+             client.get("/api/students", query_string={"per_page": 100}).get_json()["students"]]
+    assert "测试同学" in names
 
     # 再删 → 彻底删除：两边都消失，成绩也没了
     client.delete("/api/students/测试同学")
     assert client.delete("/api/trash/测试同学").status_code == 200
     assert client.get("/api/trash").get_json() == []
-    students = client.get("/api/students").get_json()
-    assert "测试同学" not in [s["name"] for s in students]
-    backup_check = [s for s in students if s["name"] == "测试同学"]
-    assert backup_check == []
+    names = [s["name"] for s in
+             client.get("/api/students", query_string={"per_page": 100}).get_json()["students"]]
+    assert "测试同学" not in names
 
 
 def test_delete_nonexistent_returns_404(client):

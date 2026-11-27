@@ -89,11 +89,25 @@ def record_history(conn, name, action, old, new):
     )
 
 
-def query_students():
-    """从 SQLite 读学生数据（复用项目里已验证过的 SQL）。
-    LEFT JOIN 保证没成绩的学生也在；CASE WHEN 生成状态标记。"""
+def query_students(name_filter=None, page=1, per_page=10):
+    """分页查询在读学生。返回 (学生列表, 总数)。
+    name_filter：按姓名模糊搜索（服务端 LIKE，配合分页使用）；
+    LIMIT/OFFSET：第 page 页取 per_page 行。"""
     conn = connect_db()
-    rows = conn.execute("""
+    where = "WHERE s.is_deleted = 0"
+    params = []
+    if name_filter:
+        where += " AND s.name LIKE ?"
+        params.append(f"%{name_filter}%")
+
+    # 总数：外面包一层子查询，因为 GROUP BY 后每人才是一行
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM (SELECT s.id FROM students s {where})",
+        params,
+    ).fetchone()[0]
+
+    offset = (page - 1) * per_page
+    rows = conn.execute(f"""
         SELECT s.name,
                COUNT(sc.id),
                AVG(sc.score),
@@ -104,14 +118,15 @@ def query_students():
                END
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
-        WHERE s.is_deleted = 0
+        {where}
         GROUP BY s.id, s.name
         ORDER BY s.name
-    """).fetchall()
+        LIMIT ? OFFSET ?
+    """, params + [per_page, offset]).fetchall()
     conn.close()
 
     label = {"pass": "及格", "fail": "不及格", "none": "暂无成绩"}
-    return [
+    students = [
         {
             "name": name,
             "count": count,
@@ -121,6 +136,7 @@ def query_students():
         }
         for name, count, avg, status in rows
     ]
+    return students, total
 
 
 def query_stats(students):
@@ -135,8 +151,28 @@ def query_stats(students):
 
 @app.route("/api/students")
 def api_students():
-    # jsonify：Python 结构 → HTTP JSON 响应（自带 Content-Type 头）
-    return jsonify(query_students())
+    """分页学生列表。查询参数：
+    ?page=1&per_page=10&q=关键字
+    返回信封：{"students": [...], "total": 总数, "page": 当前页,
+              "per_page": 每页条数, "total_pages": 总页数}"""
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    try:
+        per_page = min(100, max(1, int(request.args.get("per_page", 10))))
+    except ValueError:
+        per_page = 10
+    q = (request.args.get("q") or "").strip() or None
+
+    students, total = query_students(q, page, per_page)
+    return jsonify({
+        "students": students,
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "total_pages": (total + per_page - 1) // per_page,  # 向上取整
+    })
 
 
 @app.route("/api/students/<name>", methods=["DELETE"])
@@ -277,7 +313,9 @@ def api_history(name):
 
 @app.route("/api/stats")
 def api_stats():
-    return jsonify(query_stats(query_students()))
+    # 统计不参与分页：per_page 取超大值拿全量
+    students, _total = query_students(per_page=10 ** 9)
+    return jsonify(query_stats(students))
 
 
 @app.route("/api/students", methods=["POST"])
