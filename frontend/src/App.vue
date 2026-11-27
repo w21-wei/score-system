@@ -21,6 +21,7 @@
             :students="filtered"
             @remove="handleRemove"
             @update="handleUpdate"
+            @history="showHistory"
         />
 
         <button @click="showTrash = !showTrash">♻️ 回收站（{{ trash.length }}）</button>
@@ -31,6 +32,13 @@
             @restore="handleRestore"
             @purge="handlePurge"
         />
+
+        <HistoryPanel
+            v-if="historyFor"
+            :name="historyFor"
+            :records="historyList"
+            @close="historyFor = null"
+        />
     </div>
 </template>
 
@@ -38,9 +46,10 @@
 import AddForm from './components/AddForm.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
+import HistoryPanel from './components/HistoryPanel.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel },
+    components: { AddForm, StudentList, TrashPanel, HistoryPanel },
 
     data() {
         return {
@@ -48,7 +57,9 @@ export default {
             trash: [],
             showTrash: false,
             keyword: "",
-            message: "",   // 全局操作反馈（删除/还原/更新等）
+            message: "",      // 全局操作反馈（删除/还原/更新等）
+            historyFor: null, // 正在查看谁的变更历史（null = 面板关闭）
+            historyList: [],  // 历史记录数据
         };
     },
 
@@ -70,6 +81,13 @@ export default {
             this.students = await res.json();
             const res2 = await fetch("/api/trash");
             this.trash = await res2.json();
+        },
+
+        // 拉取指定学生的变更历史并打开面板
+        async showHistory(name) {
+            const res = await fetch(`/api/history/${encodeURIComponent(name)}`);
+            this.historyList = await res.json();
+            this.historyFor = name;
         },
 
         async handleRemove(name) {

@@ -35,6 +35,7 @@
                     <template v-else>
                         <button class="edit-btn" @click="startEdit(s)">改</button>
                         <button class="del-btn" @click="$emit('remove', s.name)">删除</button>
+                        <button class="del-btn" @click="$emit('history', s.name)">历史</button>
                     </template>
                 </td>
             </tr>
@@ -47,7 +48,7 @@ export default {
     props: {
         students: { type: Array, required: true },
     },
-    emits: ['remove', 'update'],
+    emits: ['remove', 'update', 'history'],
     data() {
         return {
             editingName: null, // 正在编辑谁（局部 UI 状态）
