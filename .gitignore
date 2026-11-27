@@ -3,6 +3,7 @@ students.json
 score.db
 backups/
 restored_test.db
+deploy.zip
 
 # Python 测试与缓存
 __pycache__/
