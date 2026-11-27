@@ -9,6 +9,7 @@
                     <th>动作</th>
                     <th>旧值</th>
                     <th>新值</th>
+                    <th>操作者</th>
                     <th>时间</th>
                 </tr>
             </thead>
@@ -17,6 +18,7 @@
                     <td>{{ r.action }}</td>
                     <td>{{ r.old === null ? '—' : r.old }}</td>
                     <td>{{ r.new === null ? '—' : r.new }}</td>
+                    <td>{{ r.operator || '—' }}</td>
                     <td>{{ r.time }}</td>
                 </tr>
             </tbody>
