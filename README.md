@@ -14,6 +14,8 @@
 - 自动化测试：pytest + 10 个接口测试（test_client + 隔离副本数据库，0.2 秒全量回归）
 - 访问认证：HTTP Basic Auth 全站门卫（before_request 钩子 + 环境变量密码，公网 401 实测通过）
 - 审计历史：score_history 追加式日志表（录入/更新/彻底删除自动留痕）+ 界面历史查询（HistoryPanel 组件）
+- 分页：LIMIT/OFFSET + 服务端搜索 q + 分页信封 + 前端页码控件（防抖 + 页边界自动修正）
+- 导出 Excel：openpyxl 内存生成双工作表（学生成绩 + 变更历史），send_file 附件下载
 - 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
 
 ## 如何运行
@@ -69,6 +71,7 @@ python recover_student.py 姓名 # 从备份精确救回指定学生
 | 工程 | Git | init/commit/branch/merge/log/diff、分支生命周期 |
 | 测试 | pytest | test_client、fixture/monkeypatch/tmp_path、断言、测试隔离（副本数据库） |
 | 审计 | 数据库设计 | append-only 日志表、事务内留痕、id 映射式部分恢复、历史查询接口 |
+| 报表 | openpyxl | 内存生成 xlsx、多工作表、send_file 附件下载、PK 魔数验证 |
 | 排错 | Debug 方法论 | 三层排错武器库，见 [DEBUG_HANDBOOK.md](DEBUG_HANDBOOK.md) |
 
 ## 文件结构
@@ -116,3 +119,4 @@ score-system/
 14. **第十四阶段**：公网安全加固（HTTP Basic Auth 全站认证、环境变量密码、云端实测 401/登录通过、测试扩至 10 项）
 15. **第十五阶段**：审计历史（score_history 追加式日志表、三记录点、HistoryPanel 界面、测试扩至 12 项、云端"忘打包"坑复盘）
 16. **第十六阶段**：分页（LIMIT/OFFSET 实战、服务端搜索 q、分页信封、前端页码控件 + 防抖 + 页边界自动修正、测试扩至 14 项）
+17. **第十七阶段**：导出 Excel（openpyxl 内存生成双工作表、send_file 附件下载、PK 魔数测试、测试扩至 15 项）
