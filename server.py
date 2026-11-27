@@ -78,18 +78,30 @@ def connect_db():
             action       TEXT    NOT NULL,
             old_value    REAL,
             new_value    REAL,
+            operator     TEXT,
             changed_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
         )
     """)
+    # 轻量 schema 迁移：老库缺 operator 列时补上；已存在则忽略（幂等）
+    try:
+        conn.execute("ALTER TABLE score_history ADD COLUMN operator TEXT")
+    except sqlite3.OperationalError:
+        pass  # duplicate column name: 说明已经有这列了
     return conn
 
 
-def record_history(conn, name, action, old, new):
+def get_operator():
+    """从登录凭据里取当前操作者用户名（门卫验过的证件直接抄写）。"""
+    auth = request.authorization
+    return auth.username if auth else "anonymous"
+
+
+def record_history(conn, name, action, old, new, operator):
     """写一条审计记录（在同一个事务里，随业务一起提交/回滚）。"""
     conn.execute(
-        "INSERT INTO score_history (student_name, action, old_value, new_value)"
-        " VALUES (?, ?, ?, ?)",
-        (name, action, old, new),
+        "INSERT INTO score_history (student_name, action, old_value, new_value, operator)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (name, action, old, new, operator),
     )
 
 
@@ -247,7 +259,7 @@ def api_purge_student(name):
         old_avg = conn.execute(
             "SELECT AVG(score) FROM scores WHERE student_id = ?", (row[0],)
         ).fetchone()[0]
-        record_history(conn, name, "彻底删除", old_avg, None)
+        record_history(conn, name, "彻底删除", old_avg, None, get_operator())
         conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
         conn.execute("DELETE FROM students WHERE id = ?", (row[0],))
         conn.commit()
@@ -284,7 +296,7 @@ def api_update_scores(name):
         old_avg = conn.execute(
             "SELECT AVG(score) FROM scores WHERE student_id = ?", (row[0],)
         ).fetchone()[0]
-        record_history(conn, name, "更新", old_avg, score)
+        record_history(conn, name, "更新", old_avg, score, get_operator())
         conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
         conn.execute(
             "INSERT INTO scores (student_id, score) VALUES (?, ?)", (row[0], score)
@@ -303,15 +315,15 @@ def api_history(name):
     """查询某学生的成绩变更历史（审计表），按时间倒序。"""
     conn = connect_db()
     rows = conn.execute("""
-        SELECT action, old_value, new_value, changed_at
+        SELECT action, old_value, new_value, changed_at, operator
         FROM score_history
         WHERE student_name = ?
         ORDER BY id DESC
     """, (name,)).fetchall()
     conn.close()
     return jsonify([
-        {"action": a, "old": o, "new": n, "time": t}
-        for a, o, n, t in rows
+        {"action": a, "old": o, "new": n, "time": t, "operator": op}
+        for a, o, n, t, op in rows
     ])
 
 
@@ -422,7 +434,7 @@ def api_add_score():
         "INSERT INTO scores (student_id, score) VALUES (?, ?)", (row[0], score)
     )
     # 审计：录入（旧值为空 → 新成绩）
-    record_history(conn, name, "录入", None, score)
+    record_history(conn, name, "录入", None, score, get_operator())
     conn.commit()
     conn.close()
     return jsonify({"message": f"{name} 的新成绩：{score}"}), 201

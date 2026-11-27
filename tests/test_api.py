@@ -188,6 +188,8 @@ def test_history_records_add_update(client):
     assert h[1]["old"] is None and h[1]["new"] == 60.0
     # 时间戳已自动生成
     assert all(x["time"] for x in h)
+    # 操作者：来自登录凭据（测试客户端用的是 admin）
+    assert all(x["operator"] == "admin" for x in h)
 
 
 def test_history_records_purge(client):
