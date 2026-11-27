@@ -13,6 +13,7 @@
 - 工程化前端：Vite + 单文件组件（`frontend/`），增删改查全部功能已迁移，组件化架构（AddForm/StudentList/TrashPanel）
 - 自动化测试：pytest + 10 个接口测试（test_client + 隔离副本数据库，0.2 秒全量回归）
 - 访问认证：HTTP Basic Auth 全站门卫（before_request 钩子 + 环境变量密码，公网 401 实测通过）
+- 审计历史：score_history 追加式日志表（录入/更新/彻底删除自动留痕）+ 界面历史查询（HistoryPanel 组件）
 - 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
 
 ## 如何运行
@@ -67,6 +68,7 @@ python recover_student.py 姓名 # 从备份精确救回指定学生
 | 前端工程 | Node/npm/Vite | package.json、依赖安装、开发代理、HMR 热更新、node_modules 排除 |
 | 工程 | Git | init/commit/branch/merge/log/diff、分支生命周期 |
 | 测试 | pytest | test_client、fixture/monkeypatch/tmp_path、断言、测试隔离（副本数据库） |
+| 审计 | 数据库设计 | append-only 日志表、事务内留痕、id 映射式部分恢复、历史查询接口 |
 | 排错 | Debug 方法论 | 三层排错武器库，见 [DEBUG_HANDBOOK.md](DEBUG_HANDBOOK.md) |
 
 ## 文件结构
@@ -112,3 +114,4 @@ score-system/
 12. **第十二阶段**：部署上线（0.0.0.0 局域网共享、npm run build 生产打包、Flask 托管 dist 单端口生产模式、Werkzeug 警告解读）
 13. **第十三阶段**：自动化测试（pytest 基建、8 个接口测试、隔离副本数据库、抓 bug 实战演示）
 14. **第十四阶段**：公网安全加固（HTTP Basic Auth 全站认证、环境变量密码、云端实测 401/登录通过、测试扩至 10 项）
+15. **第十五阶段**：审计历史（score_history 追加式日志表、三记录点、HistoryPanel 界面、测试扩至 12 项、云端"忘打包"坑复盘）
