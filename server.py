@@ -7,9 +7,13 @@ GET /api/stats     →  返回全班统计（人数/最高分/平均分）
 运行：python server.py，然后浏览器访问 http://127.0.0.1:5000/api/students
 """
 
-from flask import Flask, jsonify, request, send_from_directory
+import io
 import os
 import sqlite3
+from datetime import datetime
+
+from flask import Flask, jsonify, request, send_from_directory, send_file
+from openpyxl import Workbook
 
 app = Flask(__name__)
 app.json.ensure_ascii = False  # 让中文以原样返回，而不是 \uXXXX 转义
@@ -309,6 +313,45 @@ def api_history(name):
         {"action": a, "old": o, "new": n, "time": t}
         for a, o, n, t in rows
     ])
+
+
+@app.route("/api/export")
+def api_export():
+    """导出 Excel：内存生成 .xlsx（两个工作表），以附件形式发给浏览器下载。
+    xlsx 本质是 zip 包 —— 合法文件的前两个字节是 PK。"""
+    students, _total = query_students(per_page=10 ** 9)
+
+    conn = connect_db()
+    hist = conn.execute("""
+        SELECT student_name, action, old_value, new_value, changed_at
+        FROM score_history ORDER BY id DESC
+    """).fetchall()
+    conn.close()
+
+    wb = Workbook()
+    ws1 = wb.active
+    ws1.title = "学生成绩"
+    ws1.append(["姓名", "门数", "平均分", "状态"])
+    for s in students:
+        ws1.append([s["name"], s["count"], s["avg"], s["statusText"]])
+
+    ws2 = wb.create_sheet("变更历史")
+    ws2.append(["姓名", "动作", "旧值", "新值", "时间"])
+    for name, action, old, new, changed_at in hist:
+        ws2.append([name, action, old, new, changed_at])
+
+    # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    fname = f"成绩导出-{datetime.now().strftime('%Y%m%d-%H%M')}.xlsx"
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=fname,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @app.route("/api/stats")

@@ -30,6 +30,10 @@
             <button :disabled="page >= totalPages" @click="goPage(page + 1)">下一页 →</button>
         </div>
 
+        <!-- 导出用 <a> 链接而非 fetch：浏览器对链接会自动带上缓存的基本认证凭据，
+             并按 Content-Disposition 直接弹出下载 -->
+        <a class="export-btn" href="/api/export">📥 导出 Excel</a>
+
         <button @click="showTrash = !showTrash">♻️ 回收站（{{ trash.length }}）</button>
 
         <TrashPanel
@@ -218,5 +222,16 @@ export default {
 .pager button:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+}
+
+.export-btn {
+    display: inline-block;
+    margin: 8px 0 16px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    background: #27ae60;
+    color: #ffffff;
+    text-decoration: none;
+    font-size: 14px;
 }
 </style>

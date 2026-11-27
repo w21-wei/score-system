@@ -199,3 +199,16 @@ def test_history_records_purge(client):
     h = client.get("/api/history/测试同学").get_json()
     assert h[0]["action"] == "彻底删除"
     assert h[0]["old"] == 80.0 and h[0]["new"] is None
+
+
+# ---------- 导出 Excel ----------
+
+def test_export_excel(client):
+    client.post("/api/students", json={"name": "测试同学"})
+    r = client.get("/api/export")
+    assert r.status_code == 200
+    # xlsx 本质是 zip 包：合法文件前两个字节是 PK
+    assert r.data[:2] == b"PK"
+    assert "spreadsheetml" in r.headers["Content-Type"]
+    # download_name 里有中文文件名（RFC 5987 编码），确保 attachment 语义
+    assert "attachment" in r.headers["Content-Disposition"]
