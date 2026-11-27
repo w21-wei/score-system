@@ -62,10 +62,37 @@ def web_files(filename):
     return send_from_directory(DIST_DIR, filename)
 
 
+def connect_db():
+    """统一连接入口：连接数据库 + 开外键 + 确保审计历史表存在。
+    score_history 是 append-only 的审计表：只插入，永不修改删除。"""
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS score_history (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_name TEXT    NOT NULL,
+            action       TEXT    NOT NULL,
+            old_value    REAL,
+            new_value    REAL,
+            changed_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+        )
+    """)
+    return conn
+
+
+def record_history(conn, name, action, old, new):
+    """写一条审计记录（在同一个事务里，随业务一起提交/回滚）。"""
+    conn.execute(
+        "INSERT INTO score_history (student_name, action, old_value, new_value)"
+        " VALUES (?, ?, ?, ?)",
+        (name, action, old, new),
+    )
+
+
 def query_students():
     """从 SQLite 读学生数据（复用项目里已验证过的 SQL）。
     LEFT JOIN 保证没成绩的学生也在；CASE WHEN 生成状态标记。"""
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     rows = conn.execute("""
         SELECT s.name,
                COUNT(sc.id),
@@ -116,7 +143,7 @@ def api_students():
 def api_delete_student(name):
     """软删除：只打标记移入回收站，不真删。
     返回：200 移入成功 / 404 学生不存在（或已在回收站）"""
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     row = conn.execute(
         "SELECT id FROM students WHERE name = ? AND is_deleted = 0", (name,)
     ).fetchone()
@@ -132,7 +159,7 @@ def api_delete_student(name):
 @app.route("/api/trash")
 def api_trash():
     """回收站列表：所有被打删除标记的学生"""
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     rows = conn.execute(
         "SELECT id, name FROM students WHERE is_deleted = 1 ORDER BY name"
     ).fetchall()
@@ -143,7 +170,7 @@ def api_trash():
 @app.route("/api/students/<name>/restore", methods=["POST"])
 def api_restore_student(name):
     """从回收站还原。返回：200 还原成功 / 404 不在回收站 / 409 同名冲突"""
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     row = conn.execute(
         "SELECT id FROM students WHERE name = ? AND is_deleted = 1", (name,)
     ).fetchone()
@@ -167,7 +194,7 @@ def api_restore_student(name):
 @app.route("/api/trash/<name>", methods=["DELETE"])
 def api_purge_student(name):
     """彻底删除（清空回收站时才用）。真删：先删成绩，再删人，事务保护。"""
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     conn.execute("PRAGMA foreign_keys = ON")
     row = conn.execute(
         "SELECT id FROM students WHERE name = ? AND is_deleted = 1", (name,)
@@ -176,6 +203,11 @@ def api_purge_student(name):
         conn.close()
         return jsonify({"error": f"回收站里没有 {name}"}), 404
     try:
+        # 审计：记录被彻底删除前的最后平均分
+        old_avg = conn.execute(
+            "SELECT AVG(score) FROM scores WHERE student_id = ?", (row[0],)
+        ).fetchone()[0]
+        record_history(conn, name, "彻底删除", old_avg, None)
         conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
         conn.execute("DELETE FROM students WHERE id = ?", (row[0],))
         conn.commit()
@@ -199,7 +231,7 @@ def api_update_scores(name):
     if not (0 <= score <= 100):
         return jsonify({"error": "成绩必须在 0~100 之间"}), 400
 
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     conn.execute("PRAGMA foreign_keys = ON")
     row = conn.execute(
         "SELECT id FROM students WHERE name = ? AND is_deleted = 0", (name,)
@@ -208,6 +240,11 @@ def api_update_scores(name):
         conn.close()
         return jsonify({"error": f"学生 {name} 不存在"}), 404
     try:
+        # 审计：记录"旧平均分 → 新成绩"
+        old_avg = conn.execute(
+            "SELECT AVG(score) FROM scores WHERE student_id = ?", (row[0],)
+        ).fetchone()[0]
+        record_history(conn, name, "更新", old_avg, score)
         conn.execute("DELETE FROM scores WHERE student_id = ?", (row[0],))
         conn.execute(
             "INSERT INTO scores (student_id, score) VALUES (?, ?)", (row[0], score)
@@ -219,6 +256,23 @@ def api_update_scores(name):
         return jsonify({"error": "更新失败，已回滚"}), 500
     conn.close()
     return jsonify({"message": f"{name} 的成绩已更新为 {score}"})
+
+
+@app.route("/api/history/<name>")
+def api_history(name):
+    """查询某学生的成绩变更历史（审计表），按时间倒序。"""
+    conn = connect_db()
+    rows = conn.execute("""
+        SELECT action, old_value, new_value, changed_at
+        FROM score_history
+        WHERE student_name = ?
+        ORDER BY id DESC
+    """, (name,)).fetchall()
+    conn.close()
+    return jsonify([
+        {"action": a, "old": o, "new": n, "time": t}
+        for a, o, n, t in rows
+    ])
 
 
 @app.route("/api/stats")
@@ -235,7 +289,7 @@ def api_add_student():
     if not name:
         return jsonify({"error": "姓名不能为空"}), 400
 
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     existing = conn.execute(
         "SELECT id, is_deleted FROM students WHERE name = ?", (name,)
     ).fetchone()
@@ -243,7 +297,7 @@ def api_add_student():
         conn.close()
         if existing[1] == 1:
             # 同名的人在回收站里：自动还原，而不是报错
-            conn = sqlite3.connect(DB_FILE)
+            conn = connect_db()
             conn.execute(
                 "UPDATE students SET is_deleted = 0 WHERE id = ?", (existing[0],)
             )
@@ -274,7 +328,7 @@ def api_add_score():
     if not (0 <= score <= 100):
         return jsonify({"error": "成绩必须在 0~100 之间"}), 400
 
-    conn = sqlite3.connect(DB_FILE)
+    conn = connect_db()
     conn.execute("PRAGMA foreign_keys = ON")
     row = conn.execute(
         "SELECT id FROM students WHERE name = ?", (name,)
@@ -286,6 +340,8 @@ def api_add_score():
     conn.execute(
         "INSERT INTO scores (student_id, score) VALUES (?, ?)", (row[0], score)
     )
+    # 审计：录入（旧值为空 → 新成绩）
+    record_history(conn, name, "录入", None, score)
     conn.commit()
     conn.close()
     return jsonify({"message": f"{name} 的新成绩：{score}"}), 201

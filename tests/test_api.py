@@ -139,3 +139,32 @@ def test_soft_delete_restore_purge_cycle(client):
 
 def test_delete_nonexistent_returns_404(client):
     assert client.delete("/api/students/不存在的人").status_code == 404
+
+
+# ---------- 审计历史 ----------
+
+def test_history_records_add_update(client):
+    client.post("/api/students", json={"name": "测试同学"})
+    client.post("/api/scores", json={"name": "测试同学", "score": 60})
+    client.put("/api/scores/测试同学", json={"score": 90})
+
+    h = client.get("/api/history/测试同学").get_json()
+    # 倒序：最新的"更新"在前
+    assert [x["action"] for x in h] == ["更新", "录入"]
+    # 更新：旧 60 → 新 90
+    assert h[0]["old"] == 60.0 and h[0]["new"] == 90.0
+    # 录入：旧值为空 → 新 60
+    assert h[1]["old"] is None and h[1]["new"] == 60.0
+    # 时间戳已自动生成
+    assert all(x["time"] for x in h)
+
+
+def test_history_records_purge(client):
+    client.post("/api/students", json={"name": "测试同学"})
+    client.post("/api/scores", json={"name": "测试同学", "score": 80})
+    client.delete("/api/students/测试同学")
+    client.delete("/api/trash/测试同学")
+
+    h = client.get("/api/history/测试同学").get_json()
+    assert h[0]["action"] == "彻底删除"
+    assert h[0]["old"] == 80.0 and h[0]["new"] is None
