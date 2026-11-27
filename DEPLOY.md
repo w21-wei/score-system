@@ -73,6 +73,7 @@
 | ImportError: flask | Consoles 页 Bash 执行 `pip3 install --user flask`，然后 Reload |
 | 页面 404 / 解压后无 frontend 目录、出现带 `\` 的怪文件名 | Windows 打包工具用反斜杠写 zip 内路径，Linux 按字面解析成怪文件名。已改用 python zipfile 重建 deploy.zip；旧包可手动 mkdir -p frontend/dist/assets 后 mv 迁移 |
 | 网页版日志查看器卡死 | 日志大时网页渲染假死，改用 Bash：`tail -10 /var/log/你的域名.error.log` |
+| 改了前端代码，云上网页没变化 | 忘了重新打包：前端源码改动后必须先 `cd frontend && npm run build`，再重建 deploy.zip 上传（本地开发有热更新，云端读的是打包快照 —— 两套节奏） |
 | 数据偶尔没保存 | 免费版多进程的 SQLite 小坑，教学可接受；正式用换 PostgreSQL |
 
 ## 安全须知
