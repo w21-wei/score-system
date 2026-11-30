@@ -56,19 +56,33 @@ def reset_cache():
         _conn_cache = None
 
 
+def _connect_raw():
+    """真正建立 PG 连接并设置 search_path（get_conn 的底层步骤）。"""
+    url = DATABASE_URL.replace("-pooler.", ".")
+    raw = psycopg2.connect(url, connect_timeout=10)
+    raw.autocommit = False
+    cur = raw.cursor()
+    cur.execute(f"SET search_path TO {SEARCH_PATH}")
+    raw.commit()  # search_path 单独提交
+    cur.close()
+    return raw
+
+
 def get_conn():
     """返回缓存的包装连接（首次调用时建立并缓存）。
-    去掉 -pooler 改直连：会话级 SET search_path 在直连下才可靠。"""
+    去掉 -pooler 改直连：会话级 SET search_path 在直连下才可靠。
+
+    探活（ping）：云数据库会掐断空闲连接，缓存里的连接可能已经死了。
+    每次取连接先发 SELECT 1 验证，失败就丢弃旧连接重新建——
+    这个模式叫"检查再使用"，是所有连接池的标准动作。"""
     global _conn_cache
+    if _conn_cache is not None:
+        try:
+            _conn_cache.execute("SELECT 1").fetchone()  # 轻量探活
+        except psycopg2.Error:
+            reset_cache()  # 旧连接已死：丢弃，走下面的新建分支
     if _conn_cache is None:
-        url = DATABASE_URL.replace("-pooler.", ".")
-        raw = psycopg2.connect(url, connect_timeout=10)
-        raw.autocommit = False
-        cur = raw.cursor()
-        cur.execute(f"SET search_path TO {SEARCH_PATH}")
-        raw.commit()  # search_path 单独提交
-        cur.close()
-        _conn_cache = Conn(raw)
+        _conn_cache = Conn(_connect_raw())
     return _conn_cache
 
 
