@@ -1,24 +1,29 @@
-# 云部署手册（PythonAnywhere 免费平台）
+# 云部署手册（PythonAnywhere 免费平台 + Neon 云 PostgreSQL）
 
-> 目标：让系统获得一个 24 小时在线的公网地址 `https://你的用户名.pythonanywhere.com`
-> 原理：平台在云端运行 `server.py`（WSGI 方式），SQLite + 打包前端全部随之上云
+> 目标：公网地址 `https://你的用户名.pythonanywhere.com`，数据库为 Neon 云 PostgreSQL
+> 原理：平台运行 `server.py`（WSGI 方式），应用通过 DATABASE_URL 环境变量访问 Neon
 
-## ✅ 部署记录（2026-11-27 已上线）
+## ✅ 部署记录
 
-- 线上地址：`https://gl123.pythonanywhere.com`
-- 上线过程踩坑两个（均已记入下方常见问题）：
+- 线上地址：`https://gl123.pythonanywhere.com`（2026-11-27 SQLite 版首次上线）
+- 2026-11-30：数据库迁移到 Neon PostgreSQL（详见踩坑 3-5）
+- 踩坑记录（均已记入下方常见问题）：
   1. Windows Compress-Archive 反斜杠 zip 路径 → Linux 解压出怪文件名（已改用 python zipfile 重建）
-  2. 相对路径 `score.db` 依赖工作目录 → 云端 CWD 不同导致 500（已改绝对路径，见 DEBUG_HANDBOOK 案例七）
-- 公网写入实测：通过公网新增学生成功，全链路验证通过
+  2. 相对路径依赖工作目录 → 云端 CWD 不同导致 500（已改绝对路径，见 DEBUG_HANDBOOK 案例七）
+  3. psycopg2 连接无 execute 方法 → db.py 加 Conn 包装器
+  4. pgbouncer 事务池下会话级 SET 不可靠 → 去掉 -pooler 直连 + 连接复用
+  5. 前端改动忘 npm run build → 云端页面停留在旧版本
 
-## 上传清单（已打好在 deploy.zip）
+## 上传清单（已打好在 deploy.zip，PG 版）
 
 | 文件 | 作用 |
 |------|------|
-| `server.py` | Flask 后端（6 个接口 + 托管打包前端） |
-| `score.db` | 数据库（含你的全部真实数据） |
+| `server.py` | Flask 后端（接口 + 托管打包前端） |
+| `db.py` | 数据库抽象层（读 DATABASE_URL 环境变量） |
 | `frontend/dist/` | Vite 打包好的前端页面 |
-| `wsgi.py` | 云端启动入口（上传后改一处用户名） |
+| `wsgi.py` | 云端启动入口（上传后改用户名 + 注入环境变量） |
+
+注意：**数据库文件不在包里** —— 数据在 Neon 云端，连接串通过环境变量注入（第 6 步）。
 
 ## 部署步骤
 
@@ -47,23 +52,26 @@
 
 ### 5. 编辑平台的 WSGI 配置（关键一步，你操作）
 - Web 页找到 **WSGI configuration file** 链接点进去
-- 清空模板内容，粘贴以下两行：
+- 清空模板内容，粘贴（`你的用户名` 替换、密码自定）：
   ```python
-  from wsgi import application
-  ```
-  等等 —— 平台的 WSGI 文件和我们的 wsgi.py 不同名，直接粘我们 wsgi.py 的内容更稳：
-  ```python
+  import os
+  os.environ["DATABASE_URL"] = "postgresql://neondb_owner:密码@ep-xxx.aws.neon.tech/neondb?sslmode=require"
+  os.environ["APP_USER"] = "gl123"
+  os.environ["APP_PASSWORD"] = "你设置的登录密码"
+
   import sys
   path = '/home/你的用户名/score-system'
   if path not in sys.path:
       sys.path.insert(0, path)
   from server import app as application
   ```
+  （环境变量必须在 `from server import app` 之前设置 —— 应用启动时会读取它们）
 - Save
 
 ### 6. 重载并访问
 - Web 页点绿色 **Reload** 按钮
 - 浏览器访问 `https://你的用户名.pythonanywhere.com/` —— 应看到完整系统！
+- 数据在 Neon 云端：本地开发、公网用户读写的是**同一个数据库**
 
 ## 常见问题
 
