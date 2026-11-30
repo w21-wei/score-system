@@ -5,10 +5,10 @@
 """
 
 import base64
-import shutil
 
 import pytest
 
+import db
 import server
 
 CREDS = ("admin", "changeme2026")  # 与 server.py 的本地默认一致
@@ -19,17 +19,30 @@ AUTH_HEADER = {
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
-    """每个测试函数都会得到一份全新的数据库副本 + 测试客户端。
-    tmp_path：pytest 提供的临时目录（每个测试独立，自动清理）
-    monkeypatch.setattr：临时替换 server.DB_FILE 指向副本，测试结束自动还原
-    """
-    test_db = tmp_path / "test_score.db"
-    shutil.copy("score.db", test_db)
-    monkeypatch.setattr(server, "DB_FILE", str(test_db))
+def client(monkeypatch):
+    """测试隔离：每个测试用独立的 PG schema（score_test）。
+    DROP CASCADE + 重建 = 彻底干净的表结构，测试互不干扰、
+    也绝不触碰 public schema 里的真实数据。"""
+    monkeypatch.setattr(db, "SEARCH_PATH", "score_test")
+    db.reset_cache()               # 丢弃旧连接：下一条连接才会带上新 search_path
+    setup = db.get_conn()          # SET search_path = score_test
+    setup.execute("DROP SCHEMA IF EXISTS score_test CASCADE")
+    setup.execute("CREATE SCHEMA score_test")
+    setup.commit()
+    db.ensure_schema()             # 在 score_test 里建表
+
+    # 播种稳定测试数据：测试不依赖真实库的内容，只依赖这条可控起点
+    seed = db.get_conn()
+    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
+    seed.execute(
+        "INSERT INTO scores (student_id, score)"
+        " SELECT id, 80 FROM students WHERE name = '种子甲'"
+    )
+    seed.commit()
+
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:
-        # 简单可靠的方案：包一层 open，让每个请求自动携带登录证件
+        # 包一层 open，让每个请求自动携带登录证件
         orig_open = c.open
 
         def open_with_auth(*args, **kwargs):

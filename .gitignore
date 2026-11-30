@@ -5,6 +5,9 @@ backups/
 restored_test.db
 deploy.zip
 
+# 密钥与配置（绝不提交）
+.env
+
 # Python 测试与缓存
 __pycache__/
 .pytest_cache/
