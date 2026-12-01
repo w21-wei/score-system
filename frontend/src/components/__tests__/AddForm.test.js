@@ -35,4 +35,50 @@ describe('AddForm 组件', () => {
         expect(wrapper.find('.msg').text()).toBe('请填写姓名和 0~100 的数字成绩')
         expect(global.fetch).not.toHaveBeenCalled()
     })
+
+    // ---- 第三组：成功路径（fetch 返回我们编排的数据，不连真后端） ----
+    it('合法输入：依次调两个接口，清空输入框，广播 refresh', async () => {
+        // mock fetch：每次调用返回 { ok: true, json: async () => ({message}) }
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ message: '学生添加成功' }),
+        })
+
+        const wrapper = mount(AddForm)
+        await wrapper.findAll('input')[0].setValue('张三')
+        await wrapper.findAll('input')[1].setValue('88')
+        await wrapper.find('button').trigger('click')
+        await vi.waitFor(() => expect(wrapper.emitted('refresh')).toBeTruthy())
+
+        // 断言两次调用的地址、方法、请求体都对
+        expect(global.fetch).toHaveBeenCalledTimes(2)
+        const [url1, opts1] = global.fetch.mock.calls[0]
+        expect(url1).toBe('/api/students')
+        expect(opts1.method).toBe('POST')
+        expect(JSON.parse(opts1.body)).toEqual({ name: '张三' })
+        const [url2, opts2] = global.fetch.mock.calls[1]
+        expect(url2).toBe('/api/scores')
+        expect(JSON.parse(opts2.body)).toEqual({ name: '张三', score: 88 })
+
+        expect(wrapper.find('.msg').text()).toBe('学生添加成功')
+        expect(wrapper.findAll('input')[0].element.value).toBe('')  // 输入框已清空
+        expect(wrapper.findAll('input')[1].element.value).toBe('')
+    })
+
+    // ---- 第四组：失败路径（后端返回错误，比如姓名重复 409） ----
+    it('后端报错：显示错误信息，不清空输入，不广播 refresh', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            json: async () => ({ error: '学生已存在' }),
+        })
+
+        const wrapper = mount(AddForm)
+        await wrapper.findAll('input')[0].setValue('张三')
+        await wrapper.findAll('input')[1].setValue('88')
+        await wrapper.find('button').trigger('click')
+        await vi.waitFor(() => expect(wrapper.find('.msg').text()).toBe('学生已存在'))
+
+        expect(wrapper.emitted('refresh')).toBeFalsy()           // 没通知父组件
+        expect(wrapper.findAll('input')[0].element.value).toBe('张三')  // 输入保留，方便改错重试
+    })
 })
