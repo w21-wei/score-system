@@ -1,0 +1,41 @@
+# 成绩系统 CI：前端（无需外部依赖）+ 后端（连 Neon 跑隔离测试）
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装前端依赖
+        run: npm ci
+        working-directory: frontend
+
+      - name: 跑前端测试（27 个，不需要数据库）
+        run: npm test
+        working-directory: frontend
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装后端依赖
+        run: pip install -r requirements.txt
+
+      # 数据库连接串来自 GitHub Secrets（仓库 Settings → Secrets and variables → Actions）
+      # Secrets 加密存储，日志里自动打码，绝不进代码
+      - name: 跑后端测试（连 Neon，独立 schema score_test）
+        run: python -m pytest tests -q
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
