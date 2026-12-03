@@ -6,9 +6,9 @@
 
 ## 📊 项目总览
 
-- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 27 个；已上 GitHub
+- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 31 个；已上 GitHub；新增成绩分布饼图 + 学生平均分柱状图（PR #1，2026-12-03 合并）
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 39+15 = 54（pytest）+ 前端 30+27 = 57（vitest）= **111 个，全绿，CI 自动执行**
+- **测试总量**：后端 39+18 = 57（pytest）+ 前端 25+31 = 56（vitest）= **113 个，全绿，CI 自动执行**
 - **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
@@ -30,7 +30,7 @@
 | Composition API（script setup/ref/computed/watch） | ✅ | 记账本全部组件实战；refreshKey 父子联动模式 |
 | Vue Router（路由 + 登录守卫） | ✅ | 路由表 + beforeEach 守卫 + SPA 回退部署 |
 | ECharts 图表 | ✅ | 饼图/折线图，init→setOption→dispose 生命周期配对 |
-| 前端测试（vitest + test-utils） | ✅ | 成绩系统 27 个；mock 三板斧、fake timers、事件断言（尚未移植到记账本） |
+| 前端测试（vitest + test-utils） | ✅ | 成绩系统 31 个；mock 三板斧、fake timers、事件断言；集成测试（App 编排层）实践过 mock 缺新路由的坑 |
 | Pinia 状态管理 | ❌ | 仍用 props/事件 + localStorage，未需要全局 store |
 | E2E 测试（Playwright 走真浏览器） | ❌ | 未接触 |
 
@@ -71,8 +71,8 @@
 
 | 知识点 | 程度 | 证据 / 说明 |
 |---|---|---|
-| pytest（fixture/monkeypatch/参数化思想） | ✅ | 15 个后端测试，独立 schema 隔离真数据 |
-| vitest 组件测试（mock/emitted/fake timers） | ✅ | 27 个前端测试 |
+| pytest（fixture/monkeypatch/参数化思想） | ✅ | 18 个后端测试，独立 schema 隔离真数据 |
+| vitest 组件测试（mock/emitted/fake timers） | ✅ | 31 个前端测试 |
 | "验证后再宣布完成"习惯 | ✅ | 每次修复都跑全量测试再提交 |
 | 测试隔离（测试永不碰真数据） | ✅ | PG schema 隔离 + 临时 SQLite 文件 |
 | 覆盖率统计（coverage） | ❌ | 知道概念，没接入 |
@@ -106,7 +106,9 @@
 ## 🎯 薄弱区 Top 3（2026-12-03 更新）
 
 > 已补齐：~~协作流~~ ✅（feature 分支 → PR → 人为冲突 → 本地解冲突 → 合并删分支，全流程实战）
-> 状态截至 2026-12-03：测试总量 106 个（成绩系统 15+27，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
+> 状态截至 2026-12-03：测试总量 113 个（成绩系统 18+31，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
+> 新增实战：~~图表可视化~~ ✅（成绩分布饼图 + 平均分柱状图，CASE WHEN 分档聚合 + ECharts 组件，PR #1 合并）；
+> 调试新教训三连：①集成测试会暴露组件 mock 缺新路由（分诊台按序匹配，特定路由须排在通用路由前）；②测试等待条件若与初始渲染状态撞车会提前放行，改等组件状态（loading）更可靠；③jsdom 无 canvas，真 ECharts 每帧报错，须 vi.mock 替换
 
 1. **认证补完**：refresh token 机制（现在 JWT 2 小时过期即踢出登录，体验会突兀）+ Session/Cookie 对照理解
 2. **rebase 与团队场景深化**：会解冲突了（merge 流），但 rebase 工作流、真实的 code review 双向讨论没走过
