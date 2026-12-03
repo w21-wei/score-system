@@ -11,6 +11,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import App from '../../App.vue'
 
+// 替换 echarts（与 ChartPanel.test.js 同款）：jsdom 没有可绘图的 canvas，
+// 真 echarts 会每帧报 clearRect 错误；App 内含 ChartPanel，必须同样替换。
+const { initMock, setOptionMock } = vi.hoisted(() => ({
+    initMock: vi.fn(),
+    setOptionMock: vi.fn(),
+}))
+vi.mock('echarts', () => ({
+    init: initMock.mockImplementation(() => ({ setOption: setOptionMock, dispose: vi.fn() })),
+}))
+
 // ---- 工具：造假响应和假信封 ----
 const jsonResp = data => ({ ok: true, json: async () => data })
 const mkEnvelope = (students, total, totalPages) => ({
@@ -19,11 +29,20 @@ const mkEnvelope = (students, total, totalPages) => ({
 const fakeRow = name => ({ name, count: 1, avg: 88, status: 'pass', statusText: '及格' })
 
 // 分诊台：按 URL 前缀返回对应假数据；calls 记录全部请求供断言
+// ChartPanel 挂载在 App 内，它的两个请求也要供给：
+//   GET /api/stats/distribution      → {bands:[{label,count}]}
+//   GET /api/students?per_page=1000  → {students:[{name,avg}]}（必须排在通用 students 路由前面，否则会偷吃翻页测试的信封）
 function installFetchMock({ pages, trash = [] }) {
     const calls = []
     global.fetch = vi.fn(async (url) => {
         calls.push(String(url))
         const u = String(url)
+        if (u.includes('per_page=1000')) {
+            return jsonResp({ students: [{ name: '图表甲', avg: 90 }, { name: '图表乙', avg: null }] })
+        }
+        if (u === '/api/stats/distribution') {
+            return jsonResp({ bands: [{ label: '优秀', count: 2 }] })
+        }
         if (u.startsWith('/api/students?')) {
             return jsonResp(pages.length > 1 ? pages.shift() : pages[0])
         }
@@ -80,7 +99,8 @@ describe('App.vue 编排层', () => {
             ],
         })
         const wrapper = mount(App)
-        await vi.waitFor(() => expect(wrapper.text()).toContain('第 1 / 1 页'))
+        // 等初始加载真正落地：不能用文字判断（分页控件初始就显示"第 1 / 1 页"，会提前放行）
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
 
         // 数一下挂载已经发了几次学生请求，之后只看"新增量"
         const studentsAt = () => calls.filter(c => c.includes('/api/students?'))

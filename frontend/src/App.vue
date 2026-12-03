@@ -15,8 +15,10 @@
         <p v-if="message" class="msg">{{ message }}</p>
         <p v-if="loading">正在从接口加载数据...</p>
 
+        <ChartPanel v-if="!loading" />
+
         <StudentList
-            v-else
+            v-if="!loading"
             :students="students"
             @remove="handleRemove"
             @update="handleUpdate"
@@ -57,9 +59,10 @@ import AddForm from './components/AddForm.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
+import ChartPanel from './components/ChartPanel.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, HistoryPanel },
+    components: { AddForm, StudentList, TrashPanel, HistoryPanel, ChartPanel },
 
     data() {
         return {
