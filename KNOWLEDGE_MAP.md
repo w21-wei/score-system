@@ -8,7 +8,8 @@
 
 - **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 27 个；已上 GitHub
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 15+39 = 54（pytest）+ 前端 27+25 = 52（vitest）= **106 个，全绿，CI 自动执行**
+- **测试总量**：后端 39+15 = 54（pytest）+ 前端 30+27 = 57（vitest）= **111 个，全绿，CI 自动执行**
+- **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
 
@@ -111,4 +112,5 @@
 2. **rebase 与团队场景深化**：会解冲突了（merge 流），但 rebase 工作流、真实的 code review 双向讨论没走过
 3. **E2E / Docker / 域名 HTTPS**：三个"下次项目遇到再学"的进阶项
 
-小遗留：分类管理只做了后端接口（POST/DELETE + 6 个测试），前端管理 UI 未做。
+小遗留：~~分类管理前端 UI~~ ✅（2026-12-03 完成：CategoryManager 组件 + refreshKey 联动，PR #2 合并）；
+剩回收站页面未做（后端软删除已就绪，缺恢复/彻底清除接口和页面）。
