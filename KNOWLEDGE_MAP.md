@@ -8,7 +8,7 @@
 
 - **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 27 个；已上 GitHub
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 15+28 = 43（pytest）+ 前端 27（vitest）= **70 个，全绿**
+- **测试总量**：后端 15+39 = 54（pytest）+ 前端 27+25 = 52（vitest）= **106 个，全绿，CI 自动执行**
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
 
@@ -98,16 +98,17 @@
 | 分支 / Fast-forward 合并 / 删分支 | ✅ | 功能分支流程走熟了 |
 | git restore 抢救误删 | ✅ | 本地文件被删实战恢复过一次 |
 | Git 远程协作（push/pull/跟踪分支） | ✅ | 两项目上 GitHub；凭据/令牌/insteadOf 坑全踩平 |
-| rebase / 解冲突 | ❌ | 单人 fast-forward 没遇到冲突 |
+| 协作流（分支/PR/解冲突/合并） | ✅ | 记账本实战演练：feature 分支 → PR → 人为冲突 → 本地解决 → 合并删分支 |
+| rebase | ❌ | 用的是 merge 流，rebase 未实战 |
 | 调试方法论（日志→状态码→堆栈→假设→验证） | ✅ | DEBUG_HANDBOOK 7 案例 + 云端 3 案例，均闭环 |
 
-## 🎯 薄弱区 Top 3（2026-12-02 晚更新）
+## 🎯 薄弱区 Top 3（2026-12-03 更新）
 
-> 已补齐：~~组件测试移植~~ ✅（记账本 12 个）、~~CI~~ ✅（两项目 Actions 全绿）
-> 状态截至 2026-12-02：测试总量 110 个（成绩系统 43+27，记账本 28+12），CI 全绿
+> 已补齐：~~协作流~~ ✅（feature 分支 → PR → 人为冲突 → 本地解冲突 → 合并删分支，全流程实战）
+> 状态截至 2026-12-03：测试总量 106 个（成绩系统 15+27，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
 
-1. **协作流深化**：feature 分支 + Pull Request + 解冲突——现在只有单人 main 直推，团队流程没走过（可自导自演）
-2. **认证补完**：refresh token 机制（现在 JWT 2 小时过期即踢出登录，体验会突兀）+ Session/Cookie 对照理解
+1. **认证补完**：refresh token 机制（现在 JWT 2 小时过期即踢出登录，体验会突兀）+ Session/Cookie 对照理解
+2. **rebase 与团队场景深化**：会解冲突了（merge 流），但 rebase 工作流、真实的 code review 双向讨论没走过
 3. **E2E / Docker / 域名 HTTPS**：三个"下次项目遇到再学"的进阶项
 
-小遗留：组件测试仅成绩系统 + 记账本的三个核心组件有，其余组件（LoginView/HomeView）待补。
+小遗留：分类管理只做了后端接口（POST/DELETE + 6 个测试），前端管理 UI 未做。
