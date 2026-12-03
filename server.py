@@ -326,6 +326,44 @@ def api_stats():
     return jsonify(query_stats(students))
 
 
+@app.route("/api/stats/distribution")
+def api_distribution():
+    """分数段分布：按每个学生的平均分切五档，返回各档人数（饼图数据）。
+    SQL 条件聚合：CASE WHEN 在数据库里就地分档，不在 Python 里循环。"""
+    conn = db.get_conn()
+    cur = conn.execute(
+        """
+        SELECT
+            CASE
+                WHEN AVG(sc.score) IS NULL            THEN 'none'
+                WHEN AVG(sc.score) < 60               THEN 'fail'
+                WHEN AVG(sc.score) < 70               THEN 's60'
+                WHEN AVG(sc.score) < 80               THEN 's70'
+                WHEN AVG(sc.score) < 90               THEN 's80'
+                ELSE                                       's90'
+            END AS band,
+            COUNT(*)
+        FROM students s
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        WHERE s.is_deleted = 0
+        GROUP BY s.id, s.name
+        """
+    )
+    counts = {"none": 0, "fail": 0, "s60": 0, "s70": 0, "s80": 0, "s90": 0}
+    for band, n in cur.fetchall():
+        counts[band] += n   # 累加：同档多名学生（GROUP BY 按人分组，不是按档）
+    return jsonify({
+        "bands": [
+            {"key": "fail", "label": "不及格(<60)", "count": counts["fail"]},
+            {"key": "s60",  "label": "及格(60-69)", "count": counts["s60"]},
+            {"key": "s70",  "label": "中等(70-79)", "count": counts["s70"]},
+            {"key": "s80",  "label": "良好(80-89)", "count": counts["s80"]},
+            {"key": "s90",  "label": "优秀(90-100)", "count": counts["s90"]},
+            {"key": "none", "label": "暂无成绩",     "count": counts["none"]},
+        ]
+    })
+
+
 @app.route("/api/students", methods=["POST"])
 def api_add_student():
     """新增学生。请求体：{"name": "姓名"}
