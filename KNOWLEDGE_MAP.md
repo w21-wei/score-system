@@ -29,7 +29,7 @@
 | 防抖 debounce | ✅ | 300ms 搜索防抖，能用 fake timer 测试验证 |
 | Composition API（script setup/ref/computed/watch） | ✅ | 记账本全部组件实战；refreshKey 父子联动模式 |
 | Vue Router（路由 + 登录守卫） | ✅ | 路由表 + beforeEach 守卫 + SPA 回退部署 |
-| ECharts 图表 | ✅ | 饼图/折线图，init→setOption→dispose 生命周期配对 |
+| ECharts 图表 | ✅ | 饼图/柱状图，init→setOption→dispose 生命周期配对；动态 import() 按需加载（主包 1206KB→80KB，↓93%） |
 | 前端测试（vitest + test-utils） | ✅ | 成绩系统 31 个；mock 三板斧、fake timers、事件断言；集成测试（App 编排层）实践过 mock 缺新路由的坑 |
 | Pinia 状态管理 | ❌ | 仍用 props/事件 + localStorage，未需要全局 store |
 | E2E 测试（Playwright 走真浏览器） | ❌ | 未接触 |
@@ -107,7 +107,7 @@
 
 > 已补齐：~~协作流~~ ✅（feature 分支 → PR → 人为冲突 → 本地解冲突 → 合并删分支，全流程实战）
 > 状态截至 2026-12-04：测试总量 124 个（成绩系统 25+35，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
-> 新增实战：~~图表可视化~~ ✅（PR #1）；~~Excel 批量导入~~ ✅（PR #2：multipart 文件上传、openpyxl 读表、逐行容错事务、契约先行写进 REQUIREMENTS.md）；
+> 新增实战：~~图表可视化~~ ✅（PR #1）；~~Excel 批量导入~~ ✅（PR #2：multipart 文件上传、openpyxl 读表、逐行容错事务、契约先行写进 REQUIREMENTS.md）；~~echarts 按需加载~~ ✅（PR #3：动态 import() 代码分割，主包 1206KB→80KB；进阶余地：按需引入 echarts 各组件进一步缩小 echarts 包本身）；
 > 调试教训·图表篇：①集成测试会暴露组件 mock 缺新路由（分诊台按序匹配，特定路由须排在通用路由前）；②测试等待条件若与初始渲染状态撞车会提前放行，改等组件状态（loading）更可靠；③jsdom 无 canvas，真 ECharts 每帧报错，须 vi.mock 替换；
 > CI 排障案例：同分支 push + PR 两事件同时触发两份 pytest → 抢同一 score_test schema 死锁；修法 = concurrency 排队 + 组键用 github.head_ref || github.ref_name
 
