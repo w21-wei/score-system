@@ -9,18 +9,19 @@
 </template>
 
 <script>
-import * as echarts from "echarts";
-
 export default {
     name: "ChartPanel",
     data() {
         return { pieChart: null, barChart: null };
     },
     async mounted() {
-        // 并行拉两份数据：分布 + 全量学生（含平均分）
-        const [distRes, stuRes] = await Promise.all([
+        // 并行拉三份东西：分布数据 + 全量学生 + echarts 模块本身。
+        // 动态 import() 让 Vite 把 echarts 拆成独立文件：
+        // 页面打开时不用下载几百 KB 的图表库，真画图那一刻才去取。
+        const [distRes, stuRes, echarts] = await Promise.all([
             fetch("/api/stats/distribution"),
             fetch("/api/students?per_page=1000"),
+            import("echarts"),
         ]);
         const dist = await distRes.json();
         const stu = await stuRes.json();
