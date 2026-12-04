@@ -6,9 +6,9 @@
 
 ## 📊 项目总览
 
-- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 31 个；已上 GitHub；新增成绩分布饼图 + 学生平均分柱状图（PR #1，2026-12-03 合并）
+- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 35 个；已上 GitHub；图表可视化（PR #1）+ Excel 批量导入（PR #2）均已合并
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 39+18 = 57（pytest）+ 前端 25+31 = 56（vitest）= **113 个，全绿，CI 自动执行**
+- **测试总量**：后端 39+25 = 64（pytest）+ 前端 25+35 = 60（vitest）= **124 个，全绿，CI 自动执行**
 - **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
@@ -71,8 +71,8 @@
 
 | 知识点 | 程度 | 证据 / 说明 |
 |---|---|---|
-| pytest（fixture/monkeypatch/参数化思想） | ✅ | 18 个后端测试，独立 schema 隔离真数据 |
-| vitest 组件测试（mock/emitted/fake timers） | ✅ | 31 个前端测试 |
+| pytest（fixture/monkeypatch/参数化思想） | ✅ | 25 个后端测试，独立 schema 隔离真数据 |
+| vitest 组件测试（mock/emitted/fake timers） | ✅ | 35 个前端测试；FormData 上传 + File 对象伪造也覆盖了 |
 | "验证后再宣布完成"习惯 | ✅ | 每次修复都跑全量测试再提交 |
 | 测试隔离（测试永不碰真数据） | ✅ | PG schema 隔离 + 临时 SQLite 文件 |
 | 覆盖率统计（coverage） | ❌ | 知道概念，没接入 |
@@ -88,7 +88,7 @@
 | 平台限制调研（白名单） | ✅ | 免费版连不了外部库 → 架构调整 |
 | Flask 托管前端 + SPA 回退 | ✅ | 记账本生产托管；踩过自动静态路由劫持回退路由的坑 |
 | HTTPS / 自定义域名 | ❌ | 平台自动 HTTPS，没配过证书和域名 |
-| CI（GitHub Actions） | ✅ | 两项目工作流：记账本首跑即绿；成绩系统后端经 Secrets 三幕排障后全绿 |
+| CI（GitHub Actions） | ✅ | 两项目工作流：记账本首跑即绿；成绩系统后端经 Secrets 三幕排障后全绿；又排掉 schema 并发死锁（concurrency 组键要用 head_ref，不能用 github.ref——PR 事件的 ref 是 refs/pull/N/merge） |
 | Docker / 容器 | ❌ | 未接触 |
 
 ## 六、Git 与调试方法论
@@ -106,9 +106,10 @@
 ## 🎯 薄弱区 Top 3（2026-12-03 更新）
 
 > 已补齐：~~协作流~~ ✅（feature 分支 → PR → 人为冲突 → 本地解冲突 → 合并删分支，全流程实战）
-> 状态截至 2026-12-03：测试总量 113 个（成绩系统 18+31，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
-> 新增实战：~~图表可视化~~ ✅（成绩分布饼图 + 平均分柱状图，CASE WHEN 分档聚合 + ECharts 组件，PR #1 合并）；
-> 调试新教训三连：①集成测试会暴露组件 mock 缺新路由（分诊台按序匹配，特定路由须排在通用路由前）；②测试等待条件若与初始渲染状态撞车会提前放行，改等组件状态（loading）更可靠；③jsdom 无 canvas，真 ECharts 每帧报错，须 vi.mock 替换
+> 状态截至 2026-12-04：测试总量 124 个（成绩系统 25+35，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
+> 新增实战：~~图表可视化~~ ✅（PR #1）；~~Excel 批量导入~~ ✅（PR #2：multipart 文件上传、openpyxl 读表、逐行容错事务、契约先行写进 REQUIREMENTS.md）；
+> 调试教训·图表篇：①集成测试会暴露组件 mock 缺新路由（分诊台按序匹配，特定路由须排在通用路由前）；②测试等待条件若与初始渲染状态撞车会提前放行，改等组件状态（loading）更可靠；③jsdom 无 canvas，真 ECharts 每帧报错，须 vi.mock 替换；
+> CI 排障案例：同分支 push + PR 两事件同时触发两份 pytest → 抢同一 score_test schema 死锁；修法 = concurrency 排队 + 组键用 github.head_ref || github.ref_name
 
 1. **认证补完**：refresh token 机制（现在 JWT 2 小时过期即踢出登录，体验会突兀）+ Session/Cookie 对照理解
 2. **rebase 与团队场景深化**：会解冲突了（merge 流），但 rebase 工作流、真实的 code review 双向讨论没走过
