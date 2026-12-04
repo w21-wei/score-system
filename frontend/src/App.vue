@@ -17,6 +17,9 @@
 
         <ChartPanel v-if="!loading" />
 
+        <!-- 导入成功后调 refresh()：列表和统计立即反映新数据 -->
+        <ImportPanel v-if="!loading" @changed="refresh" />
+
         <StudentList
             v-if="!loading"
             :students="students"
@@ -60,9 +63,10 @@ import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
 import ChartPanel from './components/ChartPanel.vue'
+import ImportPanel from './components/ImportPanel.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, HistoryPanel, ChartPanel },
+    components: { AddForm, StudentList, TrashPanel, HistoryPanel, ChartPanel, ImportPanel },
 
     data() {
         return {

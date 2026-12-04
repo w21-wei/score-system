@@ -3,6 +3,15 @@ name: CI
 
 on: [push, pull_request]
 
+# 排队规则：同一分支同一时间只跑一个 CI。
+# 没有它时，一次 push 会同时触发 push 和 pull_request 两个运行，
+# 两份 pytest 同时操作同一个 score_test schema → 死锁 + 表不存在（run #9/#10 的教训）。
+# 组键必须用 head_ref || ref_name：PR 事件的 github.ref 是 refs/pull/N/merge，
+# 和 push 事件的 refs/heads/xxx 永远不相等，直接用 ref 会导致两个事件各排各的组。
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
