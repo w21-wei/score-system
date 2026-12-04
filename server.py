@@ -15,7 +15,7 @@ import db  # 数据库抽象层（PostgreSQL）
 import psycopg2
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory, send_file
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 load_dotenv()
 
@@ -30,6 +30,9 @@ db.ensure_schema()
 # os.environ["APP_PASSWORD"] = "真密码" 覆盖。
 APP_USER = os.environ.get("APP_USER", "admin")
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "changeme2026")
+
+# Excel 批量导入的文件大小上限（2MB）。做成常量：测试用 monkeypatch 改小来验证超限分支
+MAX_IMPORT_SIZE = 2 * 1024 * 1024
 
 
 @app.before_request
@@ -422,6 +425,92 @@ def api_add_score():
     db.record_history(conn, name, "录入", None, score, get_operator())
     conn.commit()
     return jsonify({"message": f"{name} 的新成绩：{score}"}), 201
+
+
+@app.route("/api/import", methods=["POST"])
+def api_import():
+    """Excel 批量导入成绩（契约见 REQUIREMENTS.md）。
+    请求：multipart/form-data，字段 file（.xlsx，≤2MB）
+    策略：逐行容错（合法行入库、非法行进 failed 报告）；同名学生覆盖更新。
+    返回：200 {total, inserted, updated, failed:[{row,name,reason}]} / 400 文件不合法"""
+    f = request.files.get("file")
+    if f is None:
+        return jsonify({"error": "缺少文件字段 file"}), 400
+    if not (f.filename or "").lower().endswith(".xlsx"):
+        return jsonify({"error": "仅支持 .xlsx 文件"}), 400
+    blob = f.read()
+    if len(blob) > MAX_IMPORT_SIZE:
+        return jsonify({"error": "文件超过 2MB 上限"}), 400
+
+    try:
+        wb = load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
+    except Exception:
+        return jsonify({"error": "无法解析的 xlsx 文件"}), 400
+    rows = list(wb.active.iter_rows(min_row=2, values_only=True))  # 第 1 行是表头
+    wb.close()
+
+    conn = db.get_conn()
+    inserted = updated = 0
+    failed = []
+    for row_no, r in enumerate(rows, start=2):  # 行号按 xlsx 真实行号：首条数据是第 2 行
+        # 空行（两个格子都空）静默跳过：Excel 拖动常带出尾部空行，不算错误
+        if r is None or (r[0] is None and len(r) < 2) or all(c is None for c in r):
+            continue
+        name = str(r[0]).strip() if r[0] is not None else ""
+        raw_score = r[1] if len(r) > 1 else None
+
+        if not name:
+            failed.append({"row": row_no, "name": "", "reason": "姓名为空"})
+            continue
+        try:
+            score = float(raw_score)
+        except (TypeError, ValueError):
+            failed.append({"row": row_no, "name": name, "reason": "分数不是数字"})
+            continue
+        if not (0 <= score <= 100):
+            failed.append({"row": row_no, "name": name, "reason": "分数超出 0~100"})
+            continue
+
+        try:
+            existing = conn.execute(
+                "SELECT id FROM students WHERE name = %s AND is_deleted = 0", (name,)
+            ).fetchone()
+            if existing:
+                # 覆盖更新：与 PUT /api/scores/<name> 同款（删旧插新 + 历史留痕）
+                old_avg = conn.execute(
+                    "SELECT AVG(score) FROM scores WHERE student_id = %s",
+                    (existing[0],),
+                ).fetchone()[0]
+                db.record_history(conn, name, "导入", old_avg, score, get_operator())
+                conn.execute(
+                    "DELETE FROM scores WHERE student_id = %s", (existing[0],)
+                )
+                conn.execute(
+                    "INSERT INTO scores (student_id, score) VALUES (%s, %s)",
+                    (existing[0], score),
+                )
+                updated += 1
+            else:
+                conn.execute("INSERT INTO students (name) VALUES (%s)", (name,))
+                new_id = conn.execute(
+                    "SELECT id FROM students WHERE name = %s", (name,)
+                ).fetchone()[0]
+                conn.execute(
+                    "INSERT INTO scores (student_id, score) VALUES (%s, %s)",
+                    (new_id, score),
+                )
+                db.record_history(conn, name, "录入", None, score, get_operator())
+                inserted += 1
+            conn.commit()  # 每行落账：前面的行不受后面失败的影响
+        except psycopg2.Error:
+            conn.rollback()
+            failed.append(
+                {"row": row_no, "name": name, "reason": "数据库写入失败"}
+            )
+
+    return jsonify(
+        {"total": len(rows), "inserted": inserted, "updated": updated, "failed": failed}
+    )
 
 
 if __name__ == "__main__":
