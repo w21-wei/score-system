@@ -62,7 +62,7 @@
 | 参数化查询（%s/?）| ✅ | 从第一天就参数化，防注入 |
 | 事务（commit/rollback） | ✅ | 业务失败回滚；审计记录随业务同事务 |
 | 抽象层设计（吸收方言差异） | ✅ | 双后端实战：PG↔SQLite 切换只改 db.py |
-| 迁移实战（SQLite→PG、云→云） | ✅ | migrate_to_pg.py 全量迁移成功 |
+| 迁移实战（SQLite→PG、云→云、老表加列） | ✅ | migrate_to_pg.py 全量迁移成功；classes 迁移：已存在的表用 ALTER 补列（双方言） |
 | 连接复用 + 探活 | ✅ | _conn_cache + SELECT 1；死连接自动重建 |
 | 索引 / EXPLAIN 查询优化 | ❌ | 数据量小没遇到瓶颈，没系统学 |
 | 视图 / 存储过程 / 触发器 | ❌ | 未接触 |
@@ -108,6 +108,8 @@
 > 已补齐：~~协作流~~ ✅（feature 分支 → PR → 人为冲突 → 本地解冲突 → 合并删分支，全流程实战）
 > 状态截至 2026-12-04：测试总量 124 个（成绩系统 25+35，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
 > 新增实战：~~图表可视化~~ ✅（PR #1）；~~Excel 批量导入~~ ✅（PR #2：multipart 文件上传、openpyxl 读表、逐行容错事务、契约先行写进 REQUIREMENTS.md）；~~echarts 按需加载~~ ✅（PR #3：动态 import() 代码分割，主包 1206KB→80KB；进阶余地：按需引入 echarts 各组件进一步缩小 echarts 包本身）；
+> 多班级支持：开发完成待合并（feature/classes，34+40 测试全绿）——首个表结构迁移实战：classes 新表 + students 加 class_id 外键（允许空=未分班，老数据零改动存活）；
+> 迁移铁律：CREATE TABLE IF NOT EXISTS 只管新表，老表补列必须单独 ALTER；PG 有 ADD COLUMN IF NOT EXISTS，SQLite 得先 PRAGMA table_info 查列再决定加不加；API 字段命名跟随项目先例（statusText 驼峰 → classId/className）；前端测试操作下拉框用 option.setSelected()，setValue 按值匹配在 happy-dom 里对动态绑定不稳
 > 调试教训·图表篇：①集成测试会暴露组件 mock 缺新路由（分诊台按序匹配，特定路由须排在通用路由前）；②测试等待条件若与初始渲染状态撞车会提前放行，改等组件状态（loading）更可靠；③jsdom 无 canvas，真 ECharts 每帧报错，须 vi.mock 替换；
 > CI 排障案例：同分支 push + PR 两事件同时触发两份 pytest → 抢同一 score_test schema 死锁；修法 = concurrency 排队 + 组键用 github.head_ref || github.ref_name
 

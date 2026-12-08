@@ -78,9 +78,10 @@ def get_operator():
     return auth.username if auth else "anonymous"
 
 
-def query_students(name_filter=None, page=1, per_page=10):
+def query_students(name_filter=None, page=1, per_page=10, class_id=None):
     """分页查询在读学生。返回 (学生列表, 总数)。
     name_filter：按姓名模糊搜索（服务端 LIKE，配合分页使用）；
+    class_id：None=全部；0=未分班（class_id IS NULL）；N=指定班级；
     LIMIT/OFFSET：第 page 页取 per_page 行。"""
     conn = db.get_conn()
     where = "WHERE s.is_deleted = 0"
@@ -88,6 +89,12 @@ def query_students(name_filter=None, page=1, per_page=10):
     if name_filter:
         where += " AND s.name LIKE %s"
         params.append(f"%{name_filter}%")
+    if class_id is not None:
+        if class_id == 0:  # 约定：0 表示"未分班"（真实班级 id 从 1 开始）
+            where += " AND s.class_id IS NULL"
+        else:
+            where += " AND s.class_id = %s"
+            params.append(class_id)
 
     # 总数：外面包一层子查询，因为 GROUP BY 后每人才是一行
     total = conn.execute(
@@ -104,11 +111,14 @@ def query_students(name_filter=None, page=1, per_page=10):
                    WHEN AVG(sc.score) IS NULL THEN 'none'
                    WHEN AVG(sc.score) >= 60   THEN 'pass'
                    ELSE                            'fail'
-               END
+               END,
+               s.class_id,
+               c.name
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
+        LEFT JOIN classes c ON c.id = s.class_id
         {where}
-        GROUP BY s.id, s.name
+        GROUP BY s.id, s.name, s.class_id, c.name
         ORDER BY s.name
         LIMIT %s OFFSET %s
     """, params + [per_page, offset]).fetchall()
@@ -121,8 +131,10 @@ def query_students(name_filter=None, page=1, per_page=10):
             "avg": avg,
             "status": status,
             "statusText": label[status],
+            "classId": cid,
+            "className": cname,
         }
-        for name, count, avg, status in rows
+        for name, count, avg, status, cid, cname in rows
     ]
     return students, total
 
@@ -153,7 +165,17 @@ def api_students():
         per_page = 10
     q = (request.args.get("q") or "").strip() or None
 
-    students, total = query_students(q, page, per_page)
+    # 班级筛选：?class_id=N（0 = 未分班，见 query_students 的约定）
+    raw_class = request.args.get("class_id")
+    if raw_class:
+        try:
+            class_id = int(raw_class)
+        except ValueError:
+            return jsonify({"error": "class_id 必须是数字"}), 400
+    else:
+        class_id = None
+
+    students, total = query_students(q, page, per_page, class_id)
     return jsonify({
         "students": students,
         "total": total,
@@ -161,6 +183,55 @@ def api_students():
         "per_page": per_page,
         "total_pages": (total + per_page - 1) // per_page,  # 向上取整
     })
+
+
+@app.route("/api/classes")
+def api_list_classes():
+    """班级清单：每个班带在读人数（软删除的不算）。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT c.id, c.name, COUNT(s.id)
+        FROM classes c
+        LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
+        GROUP BY c.id, c.name
+        ORDER BY c.name
+    """).fetchall()
+    return jsonify([{"id": r[0], "name": r[1], "count": r[2]} for r in rows])
+
+
+@app.route("/api/classes", methods=["POST"])
+def api_create_class():
+    """新建班级。body {"name": "3班"}。返回：201 / 400 名字为空 / 409 重名"""
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "班级名不能为空"}), 400
+    conn = db.get_conn()
+    if conn.execute("SELECT id FROM classes WHERE name = %s", (name,)).fetchone():
+        return jsonify({"error": f"班级 {name} 已存在"}), 409
+    conn.execute("INSERT INTO classes (name) VALUES (%s)", (name,))
+    new_id = conn.execute(
+        "SELECT id FROM classes WHERE name = %s", (name,)
+    ).fetchone()[0]
+    conn.commit()
+    return jsonify({"message": f"已创建班级：{name}", "id": new_id}), 201
+
+
+@app.route("/api/classes/<int:class_id>", methods=["DELETE"])
+def api_delete_class(class_id):
+    """删班：只允许删空班（班内还有在读学生时 409，防误删）。"""
+    conn = db.get_conn()
+    if conn.execute("SELECT id FROM classes WHERE id = %s", (class_id,)).fetchone() is None:
+        return jsonify({"error": "班级不存在"}), 404
+    occupied = conn.execute(
+        "SELECT COUNT(*) FROM students WHERE class_id = %s AND is_deleted = 0",
+        (class_id,),
+    ).fetchone()[0]
+    if occupied:
+        return jsonify({"error": f"班内还有 {occupied} 名学生，先转班再删"}), 409
+    conn.execute("DELETE FROM classes WHERE id = %s", (class_id,))
+    conn.commit()
+    return jsonify({"message": "班级已删除"})
 
 
 @app.route("/api/students/<name>", methods=["DELETE"])
@@ -369,12 +440,21 @@ def api_distribution():
 
 @app.route("/api/students", methods=["POST"])
 def api_add_student():
-    """新增学生。请求体：{"name": "姓名"}
+    """新增学生。请求体：{"name": "姓名", "class_id": 3（可选，不传=未分班）}
     返回：201 创建成功 / 400 参数不合法 / 409 已存在"""
     data = request.get_json(silent=True) or {}
     name = (data.get("name") or "").strip()
     if not name:
         return jsonify({"error": "姓名不能为空"}), 400
+
+    # 可选班级：传了就必须真实存在（0 或不传 = 未分班）
+    raw_class = data.get("class_id")
+    if raw_class:
+        conn0 = db.get_conn()
+        if conn0.execute(
+            "SELECT id FROM classes WHERE id = %s", (raw_class,)
+        ).fetchone() is None:
+            return jsonify({"error": f"班级 {raw_class} 不存在"}), 400
 
     conn = db.get_conn()
     existing = conn.execute(
@@ -390,7 +470,10 @@ def api_add_student():
             return jsonify({"message": f"{name} 原本在回收站，已自动还原"}), 200
         return jsonify({"error": f"学生 {name} 已存在"}), 409
 
-    conn.execute("INSERT INTO students (name) VALUES (%s)", (name,))
+    conn.execute(
+        "INSERT INTO students (name, class_id) VALUES (%s, %s)",
+        (name, raw_class or None),
+    )
     conn.commit()
     return jsonify({"message": f"已添加学生：{name}"}), 201  # Created
 

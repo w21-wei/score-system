@@ -6,6 +6,7 @@
         <thead>
             <tr>
                 <th>姓名</th>
+                <th>班级</th>
                 <th>门数</th>
                 <th>平均分</th>
                 <th>状态</th>
@@ -15,6 +16,7 @@
         <tbody>
             <tr v-for="s in students" :key="s.name">
                 <td>{{ s.name }}</td>
+                <td>{{ s.className || '未分班' }}</td>
                 <td>{{ s.count }}</td>
                 <!-- 平均分格双态：正在编辑的行显示输入框 -->
                 <td>

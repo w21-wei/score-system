@@ -2,6 +2,10 @@
 <template>
     <div class="form">
         <input v-model="newName" placeholder="姓名">
+        <select v-model="newClass" class="class-select">
+            <option value="">未分班</option>
+            <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
         <input v-model="newScore" placeholder="成绩 0~100">
         <button @click="submitForm">添加学生并录成绩</button>
         <span class="msg">{{ message }}</span>
@@ -10,9 +14,13 @@
 
 <script>
 export default {
+    props: {
+        classes: { type: Array, default: () => [] },  // App 统一持有的班级清单
+    },
     data() {
         return {
             newName: "",
+            newClass: "",  // "" = 未分班；选中班级后值为班级 id（数字）
             newScore: "",
             message: "",  // 表单自己的反馈文字（局部状态，不干扰全局）
         };
@@ -26,11 +34,14 @@ export default {
                 this.message = "请填写姓名和 0~100 的数字成绩";
                 return;
             }
+            // 班级可选：没选就不发 class_id 字段（后端视为未分班）
+            const payload = { name };
+            if (this.newClass !== "") payload.class_id = this.newClass;
             // fetch POST 三件套：method + headers + body
             await fetch("/api/students", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: name }),
+                body: JSON.stringify(payload),
             });
             const res = await fetch("/api/scores", {
                 method: "POST",

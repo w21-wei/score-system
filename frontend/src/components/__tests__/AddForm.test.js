@@ -65,6 +65,32 @@ describe('AddForm 组件', () => {
         expect(wrapper.findAll('input')[1].element.value).toBe('')
     })
 
+    // ---- 分班：选中班级时请求体带 class_id ----
+    it('选中班级：请求体带 class_id；下拉框渲染出全部班级', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ message: '学生添加成功' }),
+        })
+
+        const wrapper = mount(AddForm, {
+            props: { classes: [{ id: 2, name: '三班' }, { id: 7, name: '五班' }] },
+        })
+        // 下拉框渲染 + 默认选中"未分班"
+        const options = wrapper.findAll('option')
+        expect(options.length).toBe(3)                       // 未分班 + 两个班
+        expect(wrapper.find('select').element.value).toBe('')
+
+        await wrapper.findAll('input')[0].setValue('李四')
+        // 规范写法：直接把"三班"选项标记为选中（setValue 靠值匹配，在 happy-dom 里不稳）
+        await wrapper.findAll('option')[1].setSelected()
+        await wrapper.findAll('input')[1].setValue('90')
+        await wrapper.find('button').trigger('click')
+        await vi.waitFor(() => expect(wrapper.emitted('refresh')).toBeTruthy())
+
+        const body = JSON.parse(global.fetch.mock.calls[0][1].body)
+        expect(body).toEqual({ name: '李四', class_id: 2 })  // 带上了班级
+    })
+
     // ---- 第四组：失败路径（后端返回错误，比如姓名重复 409） ----
     it('后端报错：显示错误信息，不清空输入，不广播 refresh', async () => {
         global.fetch = vi.fn().mockResolvedValue({

@@ -3,7 +3,7 @@
     <div class="app">
         <h1>学生成绩统计（Vite 工程版）</h1>
 
-        <AddForm @refresh="refresh" />
+        <AddForm :classes="classes" @refresh="refresh" />
 
         <!-- v-model 输入关键字；watch 里做了 300ms 防抖后再搜索 -->
         <input
@@ -14,6 +14,16 @@
 
         <p v-if="message" class="msg">{{ message }}</p>
         <p v-if="loading">正在从接口加载数据...</p>
+
+        <!-- 班级筛选：value 绑定真实 id（数字），"" = 全部，0 = 未分班 -->
+        <select class="class-filter" v-model="classFilter" @change="onClassFilter">
+            <option value="">全部班级</option>
+            <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}（{{ c.count }} 人）</option>
+            <option value="0">未分班</option>
+        </select>
+        <button @click="showClasses = !showClasses">🏫 班级管理（{{ classes.length }}）</button>
+
+        <ClassManager v-if="showClasses" :classes="classes" @changed="onClassesChanged" />
 
         <ChartPanel v-if="!loading" />
 
@@ -64,15 +74,19 @@ import TrashPanel from './components/TrashPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
 import ChartPanel from './components/ChartPanel.vue'
 import ImportPanel from './components/ImportPanel.vue'
+import ClassManager from './components/ClassManager.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, HistoryPanel, ChartPanel, ImportPanel },
+    components: { AddForm, StudentList, TrashPanel, HistoryPanel, ChartPanel, ImportPanel, ClassManager },
 
     data() {
         return {
             students: [],     // 当前页的学生（来自信封）
             trash: [],
             showTrash: false,
+            classes: [],      // 班级清单（App 统一持有，筛选/管理/建学生共用）
+            showClasses: false,
+            classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
             historyFor: null,
@@ -100,16 +114,21 @@ export default {
 
     async mounted() {
         await this.refresh();
+        this.loadClasses();
     },
 
     methods: {
-        // 拉取指定页：带 page/per_page/q 参数，消费信封
+        // 拉取指定页：带 page/per_page/q/class_id 参数，消费信封
         async refresh() {
             const params = new URLSearchParams({
                 page: this.page,
                 per_page: this.perPage,
             });
             if (this.keyword.trim()) params.set("q", this.keyword.trim());
+            // 班级筛选：0 和正整数都合法，只有 null/"" 表示"全部"
+            if (this.classFilter !== null && this.classFilter !== "") {
+                params.set("class_id", this.classFilter);
+            }
 
             const res = await fetch("/api/students?" + params.toString());
             const data = await res.json();
@@ -130,6 +149,24 @@ export default {
 
         goPage(p) {
             this.page = p;
+            this.refresh();
+        },
+
+        // 班级筛选切换：回到第 1 页再拉（筛选结果的页码和原来不是一回事）
+        onClassFilter() {
+            this.page = 1;
+            this.refresh();
+        },
+
+        // 拉班级清单：管理面板/筛选框/表单共用同一份
+        async loadClasses() {
+            const res = await fetch("/api/classes");
+            this.classes = await res.json();
+        },
+
+        // 班级管理面板有增删 → 班级清单和学生列表都要刷新
+        async onClassesChanged() {
+            await this.loadClasses();
             this.refresh();
         },
 
