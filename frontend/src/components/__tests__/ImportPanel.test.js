@@ -6,7 +6,7 @@ import ImportPanel from '../ImportPanel.vue'
 
 const jsonResp = (data, ok = true) => ({ ok, json: async () => data })
 
-const successReport = { total: 2, inserted: 2, updated: 0, failed: [] }
+const successReport = { total: 2, inserted: 2, updated: 0, classesCreated: 1, failed: [] }
 const failedReport = {
     total: 4, inserted: 1, updated: 0,
     failed: [
@@ -38,6 +38,7 @@ describe('ImportPanel 组件', () => {
         expect(opts.method).toBe('POST')
         expect(opts.body.get('file')).toBeTruthy()   // FormData 里确实装了文件
         expect(wrapper.text()).toContain('新增 2')
+        expect(wrapper.text()).toContain('新建班级 1')   // classesCreated 字段进报告
         expect(wrapper.emitted('changed')).toBeTruthy()  // 父组件收到了刷新通知
         expect(wrapper.vm.importing).toBe(false)     // finally 解锁按钮
     })
