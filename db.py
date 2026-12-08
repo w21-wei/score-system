@@ -144,6 +144,8 @@ def ensure_schema():
             old_value    REAL,
             new_value    REAL,
             operator     TEXT,
+            old_label    TEXT,
+            new_label    TEXT,
             changed_at   TEXT    NOT NULL DEFAULT {now_default}
         )
     """)
@@ -162,13 +164,26 @@ def ensure_schema():
             ALTER TABLE students
             ADD COLUMN IF NOT EXISTS class_id INTEGER REFERENCES classes(id)
         """)
+    # 迁移 2：给已存在的 score_history 表补 old_label/new_label 文本列
+    # （转班审计存班名用；不复用 old_value/new_value——那是分数的 REAL 列）
+    label_cols = ["old_label", "new_label"]
+    if BACKEND == "sqlite":
+        hist_cols = [r[1] for r in cur.execute("PRAGMA table_info(score_history)").fetchall()]
+        for col in label_cols:
+            if col not in hist_cols:
+                cur.execute(f"ALTER TABLE score_history ADD COLUMN {col} TEXT")
+    else:
+        cur.execute("ALTER TABLE score_history ADD COLUMN IF NOT EXISTS old_label TEXT")
+        cur.execute("ALTER TABLE score_history ADD COLUMN IF NOT EXISTS new_label TEXT")
     conn.commit()  # DDL 提交
 
 
-def record_history(conn, name, action, old, new, operator):
-    """写一条审计记录（在同一个事务里，随业务一起提交/回滚）。"""
+def record_history(conn, name, action, old, new, operator, old_label=None, new_label=None):
+    """写一条审计记录（在同一个事务里，随业务一起提交/回滚）。
+    old/new 存数值（分数类变更）；old_label/new_label 存文本（如转班的班名）。"""
     conn.execute(
-        "INSERT INTO score_history (student_name, action, old_value, new_value, operator)"
-        " VALUES (%s, %s, %s, %s, %s)",
-        (name, action, old, new, operator),
+        "INSERT INTO score_history"
+        " (student_name, action, old_value, new_value, operator, old_label, new_label)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (name, action, old, new, operator, old_label, new_label),
     )

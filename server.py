@@ -341,17 +341,19 @@ def api_update_scores(name):
 
 @app.route("/api/history/<name>")
 def api_history(name):
-    """查询某学生的成绩变更历史（审计表），按时间倒序。"""
+    """查询某学生的成绩/班级变更历史（审计表），按时间倒序。
+    oldLabel/newLabel 是文本型变更说明（如转班的班名），数值变更时为 null。"""
     conn = db.get_conn()
     rows = conn.execute("""
-        SELECT action, old_value, new_value, changed_at, operator
+        SELECT action, old_value, new_value, changed_at, operator, old_label, new_label
         FROM score_history
         WHERE student_name = %s
         ORDER BY id DESC
     """, (name,)).fetchall()
     return jsonify([
-        {"action": a, "old": o, "new": n, "time": t, "operator": op}
-        for a, o, n, t, op in rows
+        {"action": a, "old": o, "new": n, "time": t, "operator": op,
+         "oldLabel": ol, "newLabel": nl}
+        for a, o, n, t, op, ol, nl in rows
     ])
 
 
@@ -534,13 +536,37 @@ def api_import():
 
     conn = db.get_conn()
     inserted = updated = 0
+    classes_created = 0
+    class_cache = {}  # 班名 → id 的本次导入内缓存：同名班只查/建一次
     failed = []
+
+    def get_or_create_class(cname):
+        """班名 → 班级 id。库里没有就自动建（本次导入内同班只建一次）。"""
+        nonlocal classes_created
+        if cname in class_cache:
+            return class_cache[cname]
+        row = conn.execute(
+            "SELECT id FROM classes WHERE name = %s", (cname,)
+        ).fetchone()
+        if row is None:
+            conn.execute("INSERT INTO classes (name) VALUES (%s)", (cname,))
+            row = conn.execute(
+                "SELECT id FROM classes WHERE name = %s", (cname,)
+            ).fetchone()
+            classes_created += 1
+        class_cache[cname] = row[0]
+        return row[0]
+
     for row_no, r in enumerate(rows, start=2):  # 行号按 xlsx 真实行号：首条数据是第 2 行
         # 空行（两个格子都空）静默跳过：Excel 拖动常带出尾部空行，不算错误
         if r is None or (r[0] is None and len(r) < 2) or all(c is None for c in r):
             continue
         name = str(r[0]).strip() if r[0] is not None else ""
         raw_score = r[1] if len(r) > 1 else None
+        # 可选第三列：班级。空单元格/缺列 = 未指定（新学生未分班，老学生保留原班）
+        raw_class = r[2] if len(r) > 2 else None
+        excel_class = str(raw_class).strip()[:30] if raw_class is not None else ""
+        excel_class = excel_class or None
 
         if not name:
             failed.append({"row": row_no, "name": "", "reason": "姓名为空"})
@@ -555,26 +581,44 @@ def api_import():
             continue
 
         try:
-            existing = conn.execute(
-                "SELECT id FROM students WHERE name = %s AND is_deleted = 0", (name,)
-            ).fetchone()
+            existing = conn.execute("""
+                SELECT s.id, s.class_id, c.name
+                FROM students s LEFT JOIN classes c ON c.id = s.class_id
+                WHERE s.name = %s AND s.is_deleted = 0
+            """, (name,)).fetchone()
             if existing:
-                # 覆盖更新：与 PUT /api/scores/<name> 同款（删旧插新 + 历史留痕）
+                sid, cur_class_id, cur_class_name = existing
+                # 班级覆盖 + 转班审计：Excel 给了班且和当前不同 → 更新并留痕
+                new_class_id = cur_class_id
+                if excel_class and excel_class != cur_class_name:
+                    new_class_id = get_or_create_class(excel_class)
+                    db.record_history(
+                        conn, name, "转班", None, None, get_operator(),
+                        old_label=cur_class_name or "未分班",
+                        new_label=excel_class,
+                    )
+                    conn.execute(
+                        "UPDATE students SET class_id = %s WHERE id = %s",
+                        (new_class_id, sid),
+                    )
+                # 覆盖更新成绩：与 PUT /api/scores/<name> 同款（删旧插新 + 历史留痕）
                 old_avg = conn.execute(
                     "SELECT AVG(score) FROM scores WHERE student_id = %s",
-                    (existing[0],),
+                    (sid,),
                 ).fetchone()[0]
                 db.record_history(conn, name, "导入", old_avg, score, get_operator())
-                conn.execute(
-                    "DELETE FROM scores WHERE student_id = %s", (existing[0],)
-                )
+                conn.execute("DELETE FROM scores WHERE student_id = %s", (sid,))
                 conn.execute(
                     "INSERT INTO scores (student_id, score) VALUES (%s, %s)",
-                    (existing[0], score),
+                    (sid, score),
                 )
                 updated += 1
             else:
-                conn.execute("INSERT INTO students (name) VALUES (%s)", (name,))
+                new_class_id = get_or_create_class(excel_class) if excel_class else None
+                conn.execute(
+                    "INSERT INTO students (name, class_id) VALUES (%s, %s)",
+                    (name, new_class_id),
+                )
                 new_id = conn.execute(
                     "SELECT id FROM students WHERE name = %s", (name,)
                 ).fetchone()[0]
@@ -592,7 +636,8 @@ def api_import():
             )
 
     return jsonify(
-        {"total": len(rows), "inserted": inserted, "updated": updated, "failed": failed}
+        {"total": len(rows), "inserted": inserted, "updated": updated,
+         "classesCreated": classes_created, "failed": failed}
     )
 
 

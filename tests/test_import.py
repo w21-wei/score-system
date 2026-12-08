@@ -160,3 +160,70 @@ def test_import_requires_auth(client):
         headers={"Authorization": ""},
     )
     assert res.status_code == 401
+
+
+# ---------- 班级列扩展（契约见 REQUIREMENTS.md：可选第三列） ----------
+
+def test_import_with_class_column_new_students(client):
+    # 三列模板：新学生直接分班
+    buf = make_xlsx([("班级生", 77, "三班"), ("自由生", 66, "")])
+    body = upload(client, buf).get_json()
+    assert body["inserted"] == 2
+    assert body["classesCreated"] == 1  # "三班"不存在 → 自动建班，只建一次
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    by_name = {r["name"]: r for r in rows}
+    assert by_name["班级生"]["className"] == "三班"
+    assert by_name["自由生"]["className"] is None  # 空班级单元格 → 未分班
+
+
+def test_import_existing_student_class_blank_keeps_original(client):
+    # 老学生：Excel 班级单元格为空 → 保留原班级，只更新成绩
+    cid = client.post("/api/classes", json={"name": "原班"}).get_json()["id"]
+    # 先把种子甲分进原班（fixture 里他是未分班状态，得先建立"有班"的前提）
+    conn = db.get_conn()
+    conn.execute("UPDATE students SET class_id = %s WHERE name = '种子甲'", (cid,))
+    conn.commit()
+    buf = make_xlsx([("种子甲", 95, "")])
+    body = upload(client, buf).get_json()
+    assert body["updated"] == 1
+    assert body["classesCreated"] == 0
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    me = next(r for r in rows if r["name"] == "种子甲")
+    assert me["className"] == "原班"
+
+
+def test_import_existing_student_transfer_with_audit(client):
+    # 老学生换班：class_id 覆盖 + 审计表留痕（action="转班"）
+    cid_old = client.post("/api/classes", json={"name": "旧班"}).get_json()["id"]
+    client.post("/api/students", json={"name": "转班生", "class_id": cid_old})
+    buf = make_xlsx([("转班生", 88, "新班")])
+    body = upload(client, buf).get_json()
+    assert body["updated"] == 1
+    assert body["classesCreated"] == 1  # "新班"自动创建
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    me = next(r for r in rows if r["name"] == "转班生")
+    assert me["className"] == "新班"
+    hist = client.get("/api/history/转班生").get_json()
+    assert any(h["action"] == "转班" and h["oldLabel"] == "旧班" and h["newLabel"] == "新班"
+               for h in hist)
+
+
+def test_import_same_class_multiple_rows_creates_once(client):
+    # 同班多行：只自动建一次
+    buf = make_xlsx([("学生一", 60, "大班"), ("学生二", 70, "大班"), ("学生三", 80, "大班")])
+    body = upload(client, buf).get_json()
+    assert body["inserted"] == 3
+    assert body["classesCreated"] == 1
+    classes = client.get("/api/classes").get_json()
+    assert [c["name"] for c in classes if c["name"] == "大班"].count("大班") == 1
+
+
+def test_import_two_column_old_template_still_works(client):
+    # 兼容性回归：两列老模板不带班级，行为与从前一致
+    buf = make_xlsx([("老模板生", 55)])
+    body = upload(client, buf).get_json()
+    assert body["inserted"] == 1
+    assert body["classesCreated"] == 0
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    me = next(r for r in rows if r["name"] == "老模板生")
+    assert me["className"] is None
