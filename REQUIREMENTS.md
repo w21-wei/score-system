@@ -18,7 +18,7 @@
 | `GET /api/classes` | 班级清单（含每班人数） |
 | `POST /api/classes` | 新建班级；body `{"name": "3班"}`；重名 409 |
 | `DELETE /api/classes/<id>` | 删班；**班内还有学生时拒绝（409），只允许删空班** |
-| `GET /api/students?class_id=N` | 按班筛选；不传则返回全部；每行附带 class_id/class_name（未分班为 null） |
+| `GET /api/students?class_id=N` | 按班筛选；不传则返回全部；每行附带 classId/className（未分班为 null，命名跟随 statusText 的驼峰先例） |
 
 ### 前端
 
