@@ -33,9 +33,11 @@
         <StudentList
             v-if="!loading"
             :students="students"
+            :classes="classes"
             @remove="handleRemove"
             @update="handleUpdate"
             @history="showHistory"
+            @transfer="handleTransfer"
         />
 
         <!-- 分页控件：边界时按钮自动禁用（:disabled） -->
@@ -168,6 +170,18 @@ export default {
         async onClassesChanged() {
             await this.loadClasses();
             this.refresh();
+        },
+
+        // 转班：PUT /api/students/<name>/class，成功后刷新列表和统计
+        async handleTransfer({ name, class_id }) {
+            const res = await fetch(`/api/students/${encodeURIComponent(name)}/class`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ class_id }),
+            });
+            const result = await res.json();
+            this.message = result.message || result.error;
+            if (res.ok) await this.refresh();
         },
 
         async showHistory(name) {

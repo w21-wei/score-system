@@ -28,14 +28,27 @@
                     >
                     <span v-else>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</span>
                 </td>
+                <td>
+                    <!-- 转班模式：班级格变成下拉框 -->
+                    <select v-if="transferringName === s.name" v-model="transferClassId" class="transfer-select">
+                        <option :value="0">未分班</option>
+                        <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
+                    </select>
+                    <span v-else>{{ s.className || '未分班' }}</span>
+                </td>
                 <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
                 <td>
-                    <template v-if="editingName === s.name">
+                    <template v-if="transferringName === s.name">
+                        <button @click="confirmTransfer">确认</button>
+                        <button class="del-btn" @click="cancelTransfer">取消</button>
+                    </template>
+                    <template v-else-if="editingName === s.name">
                         <button @click="saveEdit">保存</button>
                         <button class="del-btn" @click="cancelEdit">取消</button>
                     </template>
                     <template v-else>
                         <button class="edit-btn" @click="startEdit(s)">改</button>
+                        <button class="edit-btn" @click="startTransfer(s)">转班</button>
                         <button class="del-btn" @click="$emit('remove', s.name)">删除</button>
                         <button class="del-btn" @click="$emit('history', s.name)">历史</button>
                     </template>
@@ -49,15 +62,35 @@
 export default {
     props: {
         students: { type: Array, required: true },
+        classes: { type: Array, default: () => [] },  // 转班下拉框的选项（App 统一持有）
     },
-    emits: ['remove', 'update', 'history'],
+    emits: ['remove', 'update', 'history', 'transfer'],
     data() {
         return {
             editingName: null, // 正在编辑谁（局部 UI 状态）
             editScore: "",     // 编辑框里的新成绩
+            transferringName: null, // 正在给谁转班
+            transferClassId: 0,     // 转班目标（数字：0=未分班，N=班级 id）
         };
     },
     methods: {
+        startTransfer(s) {
+            this.transferringName = s.name;
+            this.transferClassId = s.classId || 0;  // 预选当前所在班
+        },
+        cancelTransfer() {
+            this.transferringName = null;
+            this.transferClassId = 0;
+        },
+        confirmTransfer() {
+            if (this.transferClassId === (this.students.find(s => s.name === this.transferringName)?.classId || 0)) {
+                alert("已在该班，无需转班");
+                return;
+            }
+            // 广播"转班"事件 → 父组件调 PUT 接口
+            this.$emit('transfer', { name: this.transferringName, class_id: Number(this.transferClassId) });
+            this.cancelTransfer();
+        },
         startEdit(s) {
             this.editingName = s.name;
             this.editScore = s.avg === null ? "" : s.avg; // 预填当前分数
