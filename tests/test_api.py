@@ -229,3 +229,23 @@ def test_export_excel(client):
     assert "spreadsheetml" in r.headers["Content-Type"]
     # download_name 里有中文文件名（RFC 5987 编码），确保 attachment 语义
     assert "attachment" in r.headers["Content-Disposition"]
+
+
+def test_export_excel_includes_class_column(client):
+    """导出内容级断言：学生表末列是班级，分班生带班名、未分班留空。"""
+    import io
+
+    from openpyxl import load_workbook
+
+    cid = client.post("/api/classes", json={"name": "三班"}).get_json()["id"]
+    client.post("/api/students", json={"name": "分班生", "class_id": cid})
+    client.post("/api/students", json={"name": "无班生"})
+
+    r = client.get("/api/export")
+    wb = load_workbook(io.BytesIO(r.data))
+    ws = wb["学生成绩"]
+    rows = list(ws.iter_rows(values_only=True))
+    assert rows[0] == ("姓名", "门数", "平均分", "状态", "班级")
+    by_name = {row[0]: row for row in rows[1:]}
+    assert by_name["分班生"][4] == "三班"
+    assert by_name["无班生"][4] in ("", None)  # 未分班留空
