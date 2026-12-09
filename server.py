@@ -372,9 +372,10 @@ def api_export():
     wb = Workbook()
     ws1 = wb.active
     ws1.title = "学生成绩"
-    ws1.append(["姓名", "门数", "平均分", "状态"])
+    ws1.append(["姓名", "门数", "平均分", "状态", "班级"])
     for s in students:
-        ws1.append([s["name"], s["count"], s["avg"], s["statusText"]])
+        # 班级列末位；未分班留空（空 = 导入时"未指定"，不会误建班）
+        ws1.append([s["name"], s["count"], s["avg"], s["statusText"], s["className"] or ""])
 
     ws2 = wb.create_sheet("变更历史")
     ws2.append(["姓名", "动作", "旧值", "新值", "时间"])
