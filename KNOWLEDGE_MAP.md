@@ -8,7 +8,7 @@
 
 - **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 40 个；已上 GitHub；五个功能 PR 全部合并：图表可视化(#1)、Excel 导入(#2)、echarts 按需加载(#3)、多班级(#4)、导入支持班级列(#5)
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 39+38 = 77（pytest）+ 前端 25+40 = 65（vitest）= **142 个，全绿，CI 自动执行**
+- **测试总量**：后端 39+45 = 84（pytest）+ 前端 25+43 = 68（vitest）= **152 个**（转班在分支待合并），全绿，CI 自动执行
 - **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
@@ -112,6 +112,7 @@
 > 迁移铁律：CREATE TABLE IF NOT EXISTS 只管新表，老表补列必须单独 ALTER；PG 有 ADD COLUMN IF NOT EXISTS，SQLite 得先 PRAGMA table_info 查列再决定加不加；API 字段命名跟随项目先例（statusText 驼峰 → classId/className）；前端测试操作下拉框用 option.setSelected()，setValue 按值匹配在 happy-dom 里对动态绑定不稳；
 > 工程一课：依赖云库的测试受网络链路影响（一次全量回归连挂两轮 OperationalError，Neon 状态页正常 → 本机链路抖动）——探针单测判断窗口，窗口期集中跑长测试，拿不到干净全绿不提交；
 > ~~导入支持班级列~~ ✅（PR #5 合并，2026-12-09）：可选第三列自动建班 + 转班审计；
+> 学生转班：开发完成待合并（feature/transfer，45+43 测试全绿）——PUT /api/students/<name>/class，0=未分班，同班无操作不写审计，转班走 old_label/new_label 文本审计；
 > 审计表扩展一课：old_value/new_value 是分数的 REAL 列，班名等文本变更**加列**（old_label/new_label）而不复用数值列——历史语义不被污染；GitHub 推送间歇被墙：指数退避重试（30s→5min→10min），最晚隔夜必通
 > 调试教训·图表篇：①集成测试会暴露组件 mock 缺新路由（分诊台按序匹配，特定路由须排在通用路由前）；②测试等待条件若与初始渲染状态撞车会提前放行，改等组件状态（loading）更可靠；③jsdom 无 canvas，真 ECharts 每帧报错，须 vi.mock 替换；
 > CI 排障案例：同分支 push + PR 两事件同时触发两份 pytest → 抢同一 score_test schema 死锁；修法 = concurrency 排队 + 组键用 github.head_ref || github.ref_name
