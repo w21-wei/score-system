@@ -92,4 +92,45 @@ describe('StudentList 组件', () => {
         expect(alertMock).toHaveBeenCalledOnce()
         expect(wrapper.emitted('update')).toBeFalsy()
     })
+
+    // ---- 转班（行内下拉模式，交互仿"改成绩"） ----
+    it('转班：行内下拉选班，确认后广播 transfer 事件并复位', async () => {
+        const wrapper = mount(StudentList, {
+            props: { students: fakeStudents, classes: [{ id: 3, name: '三班' }] },
+        })
+        const row = wrapper.findAll('tbody tr')[0]
+        await row.findAll('button')[1].trigger('click')            // 点"转班"
+        expect(row.find('.transfer-select').exists()).toBe(true)   // 班级格变下拉框
+        await row.findAll('option')[1].setSelected()               // 选"三班"（规范写法，见 AddForm 的教训）
+        await row.findAll('button')[0].trigger('click')            // 点"确认"
+
+        expect(wrapper.emitted('transfer')[0]).toEqual([{ name: '张三', class_id: 3 }])
+        expect(row.find('.transfer-select').exists()).toBe(false)  // 模式退出
+    })
+
+    it('转班同班拦截：alert 提示且不广播', async () => {
+        const alertMock = vi.fn()
+        vi.stubGlobal('alert', alertMock)
+        const wrapper = mount(StudentList, {
+            props: { students: fakeStudents, classes: [{ id: 3, name: '三班' }] },
+        })
+        const row = wrapper.findAll('tbody tr')[0]
+        await row.findAll('button')[1].trigger('click')   // 预选 = 当前班（未分班 0）
+        await row.findAll('button')[0].trigger('click')   // 直接确认
+
+        expect(alertMock).toHaveBeenCalledOnce()
+        expect(wrapper.emitted('transfer')).toBeFalsy()
+    })
+
+    it('转班点取消：复位回展示态，不广播', async () => {
+        const wrapper = mount(StudentList, {
+            props: { students: fakeStudents, classes: [] },
+        })
+        const row = wrapper.findAll('tbody tr')[0]
+        await row.findAll('button')[1].trigger('click')
+        await row.findAll('button')[1].trigger('click')   // 取消
+
+        expect(row.find('.transfer-select').exists()).toBe(false)
+        expect(wrapper.emitted('transfer')).toBeFalsy()
+    })
 })

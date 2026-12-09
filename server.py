@@ -480,6 +480,51 @@ def api_add_student():
     return jsonify({"message": f"已添加学生：{name}"}), 201  # Created
 
 
+@app.route("/api/students/<name>/class", methods=["PUT"])
+def api_transfer_class(name):
+    """学生转班。body {"class_id": N}：N≥1 转入指定班，0=转回未分班。
+    转班在审计表留痕（old_label/new_label 存班名文本）。
+    返回：200 成功（或"已在该班"提示）/ 400 班级不存在 / 404 学生不存在"""
+    data = request.get_json(silent=True) or {}
+    try:
+        class_id = int(data.get("class_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "class_id 必须是数字"}), 400
+
+    conn = db.get_conn()
+    row = conn.execute("""
+        SELECT s.id, s.class_id, c.name
+        FROM students s LEFT JOIN classes c ON c.id = s.class_id
+        WHERE s.name = %s AND s.is_deleted = 0
+    """, (name,)).fetchone()
+    if row is None:
+        return jsonify({"error": f"学生 {name} 不存在"}), 404
+    sid, cur_class_id, cur_class_name = row
+
+    if class_id != 0:
+        target = conn.execute(
+            "SELECT name FROM classes WHERE id = %s", (class_id,)
+        ).fetchone()
+        if target is None:
+            return jsonify({"error": f"班级 {class_id} 不存在"}), 400
+        target_name = target[0]
+    else:
+        target_name = None  # 未分班
+
+    new_class_id = class_id if class_id != 0 else None
+    if cur_class_id == new_class_id:
+        return jsonify({"message": f"{name} 已在该班，无需转班"})
+
+    db.record_history(
+        conn, name, "转班", None, None, get_operator(),
+        old_label=cur_class_name or "未分班",
+        new_label=target_name or "未分班",
+    )
+    conn.execute("UPDATE students SET class_id = %s WHERE id = %s", (new_class_id, sid))
+    conn.commit()
+    return jsonify({"message": f"{name} 已转入 {target_name or '未分班'}"})
+
+
 @app.route("/api/scores", methods=["POST"])
 def api_add_score():
     """录入成绩。请求体：{"name": "姓名", "score": 85}
