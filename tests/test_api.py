@@ -5,6 +5,7 @@
 """
 
 import base64
+import os
 
 import pytest
 
@@ -20,14 +21,15 @@ AUTH_HEADER = {
 
 @pytest.fixture()
 def client(monkeypatch):
-    """测试隔离：每个测试用独立的 PG schema（score_test）。
-    DROP CASCADE + 重建 = 彻底干净的表结构，测试互不干扰、
-    也绝不触碰 public schema 里的真实数据。"""
-    monkeypatch.setattr(db, "SEARCH_PATH", "score_test")
+    """测试隔离：每个测试用独立的 PG schema。
+    本地默认 score_test；CI 里通过 CI_SCHEMA 环境变量传"运行编号"后缀，
+    让每次 CI 运行有自己的 schema——跨分支并行也不会互拆（run#31/#32 的教训）。"""
+    schema = os.environ.get("CI_SCHEMA", "score_test")
+    monkeypatch.setattr(db, "SEARCH_PATH", schema)
     db.reset_cache()               # 丢弃旧连接：下一条连接才会带上新 search_path
-    setup = db.get_conn()          # SET search_path = score_test
-    setup.execute("DROP SCHEMA IF EXISTS score_test CASCADE")
-    setup.execute("CREATE SCHEMA score_test")
+    setup = db.get_conn()          # SET search_path = schema
+    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    setup.execute(f"CREATE SCHEMA {schema}")
     setup.commit()
     db.ensure_schema()             # 在 score_test 里建表
 

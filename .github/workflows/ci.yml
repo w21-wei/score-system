@@ -44,7 +44,10 @@ jobs:
 
       # 数据库连接串来自 GitHub Secrets（仓库 Settings → Secrets and variables → Actions）
       # Secrets 加密存储，日志里自动打码，绝不进代码
-      - name: 跑后端测试（连 Neon，独立 schema score_test）
+      # CI_SCHEMA：每次运行带唯一编号的独立 schema——跨分支并行运行也互不干扰
+      # （run#9/#10 同分支碰撞、run#29/#31/#32 跨分支碰撞，两次教训后的一次性根治）
+      - name: 跑后端测试（连 Neon，每次运行独立 schema）
         run: python -m pytest tests -q
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CI_SCHEMA: score_test_run_${{ github.run_id }}

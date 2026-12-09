@@ -7,6 +7,7 @@ Excel 批量导入接口测试。验收场景来自 REQUIREMENTS.md 的清单。
 
 import base64
 import io
+import os
 
 import pytest
 from openpyxl import Workbook
@@ -46,11 +47,12 @@ def upload(client, buf, filename="test.xlsx"):
 @pytest.fixture()
 def client(monkeypatch):
     """与 test_api.py 完全同款的隔离 fixture（复制其模式，不即兴发挥）。"""
-    monkeypatch.setattr(db, "SEARCH_PATH", "score_test")
+    schema = os.environ.get("CI_SCHEMA", "score_test")  # CI 每次运行独立 schema
+    monkeypatch.setattr(db, "SEARCH_PATH", schema)
     db.reset_cache()
     setup = db.get_conn()
-    setup.execute("DROP SCHEMA IF EXISTS score_test CASCADE")
-    setup.execute("CREATE SCHEMA score_test")
+    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    setup.execute(f"CREATE SCHEMA {schema}")
     setup.commit()
     db.ensure_schema()
 

@@ -2,6 +2,8 @@
 """分数段分布接口测试：SQL CASE 分档边界值 + 软删排除 + 播种数据参与计算。
 fixture 与 test_api.py 完全同模式（score_test 独立 schema + 播种 + 自动认证）。"""
 
+import os
+
 import pytest
 
 import db
@@ -10,11 +12,12 @@ import server
 
 @pytest.fixture()
 def client(monkeypatch):
-    monkeypatch.setattr(db, "SEARCH_PATH", "score_test")
+    schema = os.environ.get("CI_SCHEMA", "score_test")  # CI 每次运行独立 schema
+    monkeypatch.setattr(db, "SEARCH_PATH", schema)
     db.reset_cache()
     setup = db.get_conn()
-    setup.execute("DROP SCHEMA IF EXISTS score_test CASCADE")
-    setup.execute("CREATE SCHEMA score_test")
+    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    setup.execute(f"CREATE SCHEMA {schema}")
     setup.commit()
     db.ensure_schema()
 
