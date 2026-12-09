@@ -111,6 +111,7 @@
 > 多班级支持：~~待合并~~ ✅（PR #4 合并，2026-12-08）——首个表结构迁移实战：classes 新表 + students 加 class_id 外键（允许空=未分班，老数据零改动存活）；
 > 迁移铁律：CREATE TABLE IF NOT EXISTS 只管新表，老表补列必须单独 ALTER；PG 有 ADD COLUMN IF NOT EXISTS，SQLite 得先 PRAGMA table_info 查列再决定加不加；API 字段命名跟随项目先例（statusText 驼峰 → classId/className）；前端测试操作下拉框用 option.setSelected()，setValue 按值匹配在 happy-dom 里对动态绑定不稳；
 > 工程一课：依赖云库的测试受网络链路影响（一次全量回归连挂两轮 OperationalError，Neon 状态页正常 → 本机链路抖动）——探针单测判断窗口，窗口期集中跑长测试，拿不到干净全绿不提交；
+> ~~测试 schema 参数化~~ ✅（2026-12-09，run#33 验证）：concurrency 只能防同分支碰撞，跨分支并行（#31/#32、#29）照样互拆——根治 = fixture 读 CI_SCHEMA 环境变量，CI 里 schema 名带运行编号（score_test_run_N），每次运行物理隔离；本地默认 score_test 行为不变；
 > ~~导入支持班级列~~ ✅（PR #5 合并，2026-12-09）：可选第三列自动建班 + 转班审计；
 > 学生转班：开发完成待合并（feature/transfer，45+43 测试全绿）——PUT /api/students/<name>/class，0=未分班，同班无操作不写审计，转班走 old_label/new_label 文本审计；
 > 审计表扩展一课：old_value/new_value 是分数的 REAL 列，班名等文本变更**加列**（old_label/new_label）而不复用数值列——历史语义不被污染；GitHub 推送间歇被墙：指数退避重试（30s→5min→10min），最晚隔夜必通
