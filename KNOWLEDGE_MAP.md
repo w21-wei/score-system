@@ -113,6 +113,7 @@
 > 工程一课：依赖云库的测试受网络链路影响（一次全量回归连挂两轮 OperationalError，Neon 状态页正常 → 本机链路抖动）——探针单测判断窗口，窗口期集中跑长测试，拿不到干净全绿不提交；
 > ~~测试 schema 参数化~~ ✅（2026-12-09，run#33 验证）：concurrency 只能防同分支碰撞，跨分支并行（#31/#32、#29）照样互拆——根治 = fixture 读 CI_SCHEMA 环境变量，CI 里 schema 名带运行编号（score_test_run_N），每次运行物理隔离；本地默认 score_test 行为不变；
 > ~~历史折线图~~ ✅（PR #7 合并，2026-12-09）：复用 /api/history 数据，动态 import 遵守按需加载模式，转班记录（无数值）自动跳过；CI_SCHEMA 修复后首次跨分支并行实战（#36/#37 同时跑）双双绿灯；
+> ~~导出支持班级列~~ ✅（PR #8 合并，2026-12-09）：学生表末列班级，未分班留空（空=导入"未指定"，防误建班）；测试首次做内容级断言（openpyxl 解析导出文件）；新增技能：git credential fill 取存储凭据调 GitHub API 代开/代合并 PR（凭据不落日志）；
 > ~~导入支持班级列~~ ✅（PR #5 合并，2026-12-09）：可选第三列自动建班 + 转班审计；
 > 学生转班：开发完成待合并（feature/transfer，45+43 测试全绿）——PUT /api/students/<name>/class，0=未分班，同班无操作不写审计，转班走 old_label/new_label 文本审计；
 > 审计表扩展一课：old_value/new_value 是分数的 REAL 列，班名等文本变更**加列**（old_label/new_label）而不复用数值列——历史语义不被污染；GitHub 推送间歇被墙：指数退避重试（30s→5min→10min），最晚隔夜必通
