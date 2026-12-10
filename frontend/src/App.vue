@@ -21,6 +21,15 @@
             <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}（{{ c.count }} 人）</option>
             <option value="0">未分班</option>
         </select>
+
+        <!-- 排序：value 是 "字段-方向" 组合，refresh 里拆开传参 -->
+        <select class="sort-select" v-model="sortSel" @change="onSortChange">
+            <option value="name-asc">排序：姓名</option>
+            <option value="avg-desc">平均分 高→低</option>
+            <option value="avg-asc">平均分 低→高</option>
+            <option value="count-desc">门数 多→少</option>
+        </select>
+
         <button @click="showClasses = !showClasses">🏫 班级管理（{{ classes.length }}）</button>
 
         <ClassManager v-if="showClasses" :classes="classes" @changed="onClassesChanged" />
@@ -89,6 +98,7 @@ export default {
             classes: [],      // 班级清单（App 统一持有，筛选/管理/建学生共用）
             showClasses: false,
             classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
+            sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
             historyFor: null,
@@ -131,6 +141,10 @@ export default {
             if (this.classFilter !== null && this.classFilter !== "") {
                 params.set("class_id", this.classFilter);
             }
+            // 排序：拆 "字段-方向"；默认组合不发参数（后端默认就是 name-asc）
+            const [sortKey, sortOrder] = this.sortSel.split("-");
+            if (sortKey !== "name") params.set("sort", sortKey);
+            if (sortOrder !== "asc") params.set("order", sortOrder);
 
             const res = await fetch("/api/students?" + params.toString());
             const data = await res.json();
@@ -156,6 +170,12 @@ export default {
 
         // 班级筛选切换：回到第 1 页再拉（筛选结果的页码和原来不是一回事）
         onClassFilter() {
+            this.page = 1;
+            this.refresh();
+        },
+
+        // 排序切换：同样回第 1 页
+        onSortChange() {
             this.page = 1;
             this.refresh();
         },
