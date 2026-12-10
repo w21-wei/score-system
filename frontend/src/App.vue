@@ -47,6 +47,8 @@
                             <option value="avg-asc">平均分 低→高</option>
                             <option value="count-desc">门数 多→少</option>
                         </select>
+
+                        <span v-if="refreshing" class="refreshing">⟳ 同步中...</span>
                     </div>
 
                     <StudentList
@@ -125,6 +127,7 @@ export default {
             classes: [],      // 班级清单（App 统一持有，筛选/管理/建学生共用）
             classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
             sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
+            refreshing: false,  // 刷新中指示器：慢网络下告诉用户"在干活，不是卡死"
             activeSection: "grades", // 左侧导航当前板块（默认成绩管理）
             sections: [       // 导航配置：加板块 = 加一项 + 模板加一个 section
                 { key: "grades", label: "成绩管理", icon: "📋" },
@@ -156,6 +159,15 @@ export default {
                 this.refresh();
             }, 300);
         },
+        // 切板块时重拉该板块的数据：否则在别的板块做过变更后，
+        // 回来看的是过期数据（比如班级人数没变，删除按钮假可点 → 409）
+        activeSection(sec) {
+            if (sec === "classes") this.loadClasses();
+            if (sec === "grades") {
+                this.page = 1;
+                this.refresh();
+            }
+        },
     },
 
     async mounted() {
@@ -166,6 +178,16 @@ export default {
     methods: {
         // 拉取指定页：带 page/per_page/q/class_id 参数，消费信封
         async refresh() {
+            // refreshing 驱动"⟳ 刷新中"提示：慢网络下让用户知道界面在干活，不是卡死
+            this.refreshing = true;
+            try {
+                await this.doRefresh();
+            } finally {
+                this.refreshing = false;
+            }
+        },
+
+        async doRefresh() {
             const params = new URLSearchParams({
                 page: this.page,
                 per_page: this.perPage,
@@ -228,6 +250,14 @@ export default {
 
         // 转班：PUT /api/students/<name>/class，成功后刷新列表和统计
         async handleTransfer({ name, class_id }) {
+            // 乐观更新：先在本地把转班结果摆出来（慢网络下界面即时响应），
+            // 后台 PUT + refresh 静默跟进，服务器返回后数据自然对齐
+            const stu = this.students.find(s => s.name === name);
+            if (stu) {
+                const target = this.classes.find(c => c.id === class_id);
+                stu.classId = class_id === 0 ? null : class_id;
+                stu.className = class_id === 0 ? null : (target ? target.name : stu.className);
+            }
             const res = await fetch(`/api/students/${encodeURIComponent(name)}/class`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
@@ -255,6 +285,14 @@ export default {
         },
 
         async handleUpdate({ name, score }) {
+            // 乐观更新：改分是"删旧成绩插一条新成绩"（服务端逻辑），本地同步模拟
+            const stu = this.students.find(s => s.name === name);
+            if (stu) {
+                stu.count = 1;
+                stu.avg = score;
+                stu.status = score >= 60 ? "pass" : "fail";
+                stu.statusText = score >= 60 ? "及格" : "不及格";
+            }
             const res = await fetch(`/api/scores/${encodeURIComponent(name)}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
@@ -367,6 +405,11 @@ export default {
     border: 1px solid #d0d7de;
     border-radius: 6px;
     background: #ffffff;
+}
+
+.refreshing {
+    color: #3498db;
+    font-size: 13px;
 }
 
 .search {

@@ -161,4 +161,22 @@ describe('App.vue 编排层', () => {
         expect(added[0]).toContain('order=desc')
         expect(added[0]).toContain('page=1')
     })
+
+    // ---- 乐观更新：慢网络下改分立即在本地生效 ----
+    it('改分：乐观更新——不等服务器返回，本地先显示新成绩', async () => {
+        installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 6, 2)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+
+        // 模拟慢网络：fetch 返回永远挂起的 Promise（PUT 和后续 refresh 都不落地）
+        global.fetch = vi.fn(() => new Promise(() => {}))
+
+        wrapper.vm.handleUpdate({ name: '张三', score: 95 })
+        await flushPromises()
+
+        const stu = wrapper.vm.students.find(s => s.name === '张三')
+        expect(stu.avg).toBe(95)                 // 界面已经显示新成绩
+        expect(stu.statusText).toBe('及格')       // 状态徽章同步换算
+        expect(stu.count).toBe(1)                // 服务端语义：改分=替换为单门成绩
+    })
 })
