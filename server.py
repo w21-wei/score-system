@@ -78,11 +78,23 @@ def get_operator():
     return auth.username if auth else "anonymous"
 
 
-def query_students(name_filter=None, page=1, per_page=10, class_id=None):
+def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="name", order="asc"):
     """分页查询在读学生。返回 (学生列表, 总数)。
     name_filter：按姓名模糊搜索（服务端 LIKE，配合分页使用）；
     class_id：None=全部；0=未分班（class_id IS NULL）；N=指定班级；
+    sort/order：排序。核心安全设计——ORDER BY 没法参数化，用白名单映射：
+    sort 只能取 SORT_MAP 里的键，取不到就回退 s.name，用户输入永远拼不进 SQL。
     LIMIT/OFFSET：第 page 页取 per_page 行。"""
+    SORT_MAP = {
+        "name": "s.name",
+        "avg": "AVG(sc.score)",
+        "count": "COUNT(sc.id)",
+    }
+    sort_col = SORT_MAP.get(sort, "s.name")       # 非法值 → 姓名序（白名单兜底）
+    order_sql = "DESC" if order == "desc" else "ASC"
+    # 暂无成绩的学生（聚合值 NULL）排最后：按值排序时始终 NULLS LAST
+    nulls_sql = " NULLS LAST" if sort_col != "s.name" else ""
+
     conn = db.get_conn()
     where = "WHERE s.is_deleted = 0"
     params = []
@@ -119,7 +131,7 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None):
         LEFT JOIN classes c ON c.id = s.class_id
         {where}
         GROUP BY s.id, s.name, s.class_id, c.name
-        ORDER BY s.name
+        ORDER BY {sort_col} {order_sql}{nulls_sql}
         LIMIT %s OFFSET %s
     """, params + [per_page, offset]).fetchall()
 
@@ -175,7 +187,11 @@ def api_students():
     else:
         class_id = None
 
-    students, total = query_students(q, page, per_page, class_id)
+    # 排序：sort/order 的合法性由 query_students 的白名单兜底，非法值静默回退默认
+    sort = (request.args.get("sort") or "name").strip().lower()
+    order = (request.args.get("order") or "asc").strip().lower()
+
+    students, total = query_students(q, page, per_page, class_id, sort, order)
     return jsonify({
         "students": students,
         "total": total,

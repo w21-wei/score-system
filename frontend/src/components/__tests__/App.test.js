@@ -144,4 +144,21 @@ describe('App.vue 编排层', () => {
         expect(qCalls.length).toBe(1)                  // 恰好搜了一次
         expect(qCalls[0]).toContain('page=1')          // 新搜索从第 1 页开始
     })
+
+    // ---- 排序 ----
+    it('排序下拉：变更后请求带 sort/order 并回第 1 页', async () => {
+        const calls = installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 6, 2)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+        const base = calls.length
+
+        await wrapper.find('.sort-select').setValue('avg-desc')
+        await flushPromises()
+
+        const added = calls.slice(base).filter(c => c.includes('/api/students?'))
+        expect(added.length).toBe(1)
+        expect(added[0]).toContain('sort=avg')
+        expect(added[0]).toContain('order=desc')
+        expect(added[0]).toContain('page=1')
+    })
 })
