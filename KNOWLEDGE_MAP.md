@@ -6,9 +6,9 @@
 
 ## 📊 项目总览
 
-- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 40 个；已上 GitHub；五个功能 PR 全部合并：图表可视化(#1)、Excel 导入(#2)、echarts 按需加载(#3)、多班级(#4)、导入支持班级列(#5)
+- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 46 个；已上 GitHub；九个 PR 全部合并：图表可视化(#1)、Excel 导入(#2)、echarts 按需加载(#3)、多班级(#4)、导入分班(#5)、学生转班(#6)、历史折线图(#7)、导出班级列(#8)、列表排序(#9)
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 39+45 = 84（pytest）+ 前端 25+43 = 68（vitest）= **152 个**（转班在分支待合并），全绿，CI 自动执行
+- **测试总量**：后端 39+52 = 91（pytest）+ 前端 25+46 = 71（vitest）= **162 个，全绿，CI 自动执行**
 - **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
@@ -114,6 +114,7 @@
 > ~~测试 schema 参数化~~ ✅（2026-12-09，run#33 验证）：concurrency 只能防同分支碰撞，跨分支并行（#31/#32、#29）照样互拆——根治 = fixture 读 CI_SCHEMA 环境变量，CI 里 schema 名带运行编号（score_test_run_N），每次运行物理隔离；本地默认 score_test 行为不变；
 > ~~历史折线图~~ ✅（PR #7 合并，2026-12-09）：复用 /api/history 数据，动态 import 遵守按需加载模式，转班记录（无数值）自动跳过；CI_SCHEMA 修复后首次跨分支并行实战（#36/#37 同时跑）双双绿灯；
 > ~~导出支持班级列~~ ✅（PR #8 合并，2026-12-09）：学生表末列班级，未分班留空（空=导入"未指定"，防误建班）；测试首次做内容级断言（openpyxl 解析导出文件）；新增技能：git credential fill 取存储凭据调 GitHub API 代开/代合并 PR（凭据不落日志）；
+> ~~列表排序~~ ✅（PR #9 合并，2026-12-10）：ORDER BY 白名单映射（sort→SQL 片段字典，非法值回退默认）——ORDER BY 没法参数化，白名单是唯一正解；NULLS LAST 让无成绩学生恒垫底；测试教训：并列值的精确次序 SQL 不保证（用集合断言）、中英文混排先后取决于数据库 collation（用对照组比对而非硬编码次序）；
 > ~~导入支持班级列~~ ✅（PR #5 合并，2026-12-09）：可选第三列自动建班 + 转班审计；
 > 学生转班：开发完成待合并（feature/transfer，45+43 测试全绿）——PUT /api/students/<name>/class，0=未分班，同班无操作不写审计，转班走 old_label/new_label 文本审计；
 > 审计表扩展一课：old_value/new_value 是分数的 REAL 列，班名等文本变更**加列**（old_label/new_label）而不复用数值列——历史语义不被污染；GitHub 推送间歇被墙：指数退避重试（30s→5min→10min），最晚隔夜必通
