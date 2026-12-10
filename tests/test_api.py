@@ -249,3 +249,7 @@ def test_export_excel_includes_class_column(client):
     by_name = {row[0]: row for row in rows[1:]}
     assert by_name["分班生"][4] == "三班"
     assert by_name["无班生"][4] in ("", None)  # 未分班留空
+    # 第三个工作表"导入模板"：填上分数即可导回（round-trip 闭环）
+    ws3 = wb["导入模板"]
+    tpl = list(ws3.iter_rows(values_only=True))
+    assert tpl[0] == ("姓名", "分数", "班级")

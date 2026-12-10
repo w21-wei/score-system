@@ -235,7 +235,9 @@ def api_create_class():
 
 @app.route("/api/classes/<int:class_id>", methods=["DELETE"])
 def api_delete_class(class_id):
-    """删班：只允许删空班（班内还有在读学生时 409，防误删）。"""
+    """删班：班里有在读学生时 409（防误删）。
+    只有回收站（软删除）学生挂着引用 → 把他们的 class_id 置空后正常删班
+    （恢复出来就是"未分班"，回收站里的人不该挡住班级删除）。"""
     conn = db.get_conn()
     if conn.execute("SELECT id FROM classes WHERE id = %s", (class_id,)).fetchone() is None:
         return jsonify({"error": "班级不存在"}), 404
@@ -245,6 +247,8 @@ def api_delete_class(class_id):
     ).fetchone()[0]
     if occupied:
         return jsonify({"error": f"班内还有 {occupied} 名学生，先转班再删"}), 409
+    # 清掉引用（此刻只剩回收站里的学生会挂着这个班）：外键才放行
+    conn.execute("UPDATE students SET class_id = NULL WHERE class_id = %s", (class_id,))
     conn.execute("DELETE FROM classes WHERE id = %s", (class_id,))
     conn.commit()
     return jsonify({"message": "班级已删除"})
@@ -397,6 +401,12 @@ def api_export():
     ws2.append(["姓名", "动作", "旧值", "新值", "时间"])
     for name, action, old, new, changed_at in hist:
         ws2.append([name, action, old, new, changed_at])
+
+    # 第三个工作表：导入模板。分数留空待填，班级预填当前值——填完可直接用"批量导入"导回
+    ws3 = wb.create_sheet("导入模板")
+    ws3.append(["姓名", "分数", "班级"])
+    for s in students:
+        ws3.append([s["name"], None, s["className"] or ""])
 
     # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
     buf = io.BytesIO()
@@ -593,8 +603,30 @@ def api_import():
         wb = load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
     except Exception:
         return jsonify({"error": "无法解析的 xlsx 文件"}), 400
-    rows = list(wb.active.iter_rows(min_row=2, values_only=True))  # 第 1 行是表头
+    all_rows = list(wb.active.iter_rows(values_only=True))
     wb.close()
+    if not all_rows:
+        return jsonify({"total": 0, "inserted": 0, "updated": 0,
+                        "classesCreated": 0, "failed": []})
+
+    # 按表头名匹配列（不认位置）：既支持导入模板（姓名/分数/班级），
+    # 也直接认得导出文件的格式（姓名/门数/平均分/状态/班级，取平均分作成绩）。
+    # 表头缺姓名或分数列时回退老位置（0/1/2），兼容最老的模板。
+    header = all_rows[0]
+    rows = all_rows[1:]
+    hmap = {str(h).strip(): i for i, h in enumerate(header) if h is not None}
+
+    def col_of(*names):
+        for n in names:
+            if n in hmap:
+                return hmap[n]
+        return None
+
+    name_i = col_of("姓名", "名字")
+    score_i = col_of("分数", "平均分")
+    class_i = col_of("班级")
+    if name_i is None or score_i is None:
+        name_i, score_i, class_i = 0, 1, 2  # 表头对不上 → 按老位置兜底
 
     conn = db.get_conn()
     inserted = updated = 0
@@ -623,10 +655,10 @@ def api_import():
         # 空行（两个格子都空）静默跳过：Excel 拖动常带出尾部空行，不算错误
         if r is None or (r[0] is None and len(r) < 2) or all(c is None for c in r):
             continue
-        name = str(r[0]).strip() if r[0] is not None else ""
-        raw_score = r[1] if len(r) > 1 else None
-        # 可选第三列：班级。空单元格/缺列 = 未指定（新学生未分班，老学生保留原班）
-        raw_class = r[2] if len(r) > 2 else None
+        name = str(r[name_i]).strip() if len(r) > name_i and r[name_i] is not None else ""
+        raw_score = r[score_i] if len(r) > score_i else None
+        # 可选班级列：空单元格/缺列 = 未指定（新学生未分班，老学生保留原班）
+        raw_class = r[class_i] if class_i is not None and len(r) > class_i else None
         excel_class = str(raw_class).strip()[:30] if raw_class is not None else ""
         excel_class = excel_class or None
 
