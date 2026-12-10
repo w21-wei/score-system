@@ -22,11 +22,12 @@ AUTH_HEADER = {
 }
 
 
-def make_xlsx(rows):
-    """在内存里造一个 xlsx：表头固定 姓名/分数，rows 是数据行列表。"""
+def make_xlsx(rows, header=("姓名", "分数", "班级")):
+    """在内存里造一个 xlsx：默认导入模板表头，header 参数可换（如导出格式）。
+    rows 是数据行列表，每行的格子数可以少于表头（缺的列=空）。"""
     wb = Workbook()
     ws = wb.active
-    ws.append(["姓名", "分数"])
+    ws.append(list(header))
     for r in rows:
         ws.append(r)
     buf = io.BytesIO()
@@ -221,11 +222,44 @@ def test_import_same_class_multiple_rows_creates_once(client):
 
 
 def test_import_two_column_old_template_still_works(client):
-    # 兼容性回归：两列老模板不带班级，行为与从前一致
-    buf = make_xlsx([("老模板生", 55)])
+    # 兼容性回归：两列老模板（表头只有 姓名/分数），行为与从前一致
+    buf = make_xlsx([("老模板生", 55)], header=("姓名", "分数"))
     body = upload(client, buf).get_json()
     assert body["inserted"] == 1
     assert body["classesCreated"] == 0
     rows = client.get("/api/students?per_page=100").get_json()["students"]
     me = next(r for r in rows if r["name"] == "老模板生")
     assert me["className"] is None
+
+
+# ---------- 表头智能匹配：导出格式直接导回 ----------
+
+def test_import_accepts_export_format(client):
+    """导出文件的学生表（姓名/门数/平均分/状态/班级）直接导入：
+    按表头名匹配列，平均分作为成绩录入，班级生效。"""
+    buf = make_xlsx([
+        ("导回生", 2, 88.5, "及格", "三班"),
+        ("导回无班生", 1, 66, "及格", ""),
+    ], header=("姓名", "门数", "平均分", "状态", "班级"))
+    body = upload(client, buf).get_json()
+    assert body["inserted"] == 2
+    assert body["classesCreated"] == 1
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    by_name = {r["name"]: r for r in rows}
+    assert by_name["导回生"]["className"] == "三班"
+    # 平均分 88.5 成了录入成绩
+    assert by_name["导回生"]["avg"] == 88.5
+    assert by_name["导回无班生"]["className"] is None
+
+
+def test_import_unrecognized_header_falls_back_to_position(client):
+    # 表头完全对不上 → 按老位置（0=姓名, 1=分数, 2=班级）兜底
+    buf = make_xlsx([
+        ("随便", "啥", "哪"),
+        ("位置生", 73, ""),
+    ])
+    body = upload(client, buf).get_json()
+    assert body["inserted"] == 1
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    me = next(r for r in rows if r["name"] == "位置生")
+    assert me["avg"] == 73
