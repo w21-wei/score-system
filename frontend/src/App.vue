@@ -1,80 +1,108 @@
 <!-- 根组件：编排中心。搜索/分页都由服务端完成，前端只发送参数、消费信封。 -->
 <template>
     <div class="app">
-        <h1>学生成绩统计（Vite 工程版）</h1>
+        <!-- 左侧导航：点谁显示谁，一次只聚焦一个板块 -->
+        <aside class="sidebar">
+            <h1>📊 成绩系统</h1>
+            <button
+                v-for="sec in sections"
+                :key="sec.key"
+                class="nav-btn"
+                :class="{ active: activeSection === sec.key }"
+                @click="activeSection = sec.key"
+            >
+                {{ sec.icon }} {{ sec.label }}
+                <span v-if="sec.key === 'trash'" class="nav-count">{{ trash.length }}</span>
+            </button>
+        </aside>
 
-        <AddForm :classes="classes" @refresh="refresh" />
+        <main class="content">
+            <p v-if="message" class="msg">{{ message }}</p>
+            <p v-if="loading">正在从接口加载数据...</p>
 
-        <!-- v-model 输入关键字；watch 里做了 300ms 防抖后再搜索 -->
-        <input
-            v-model="keyword"
-            class="search"
-            placeholder="输入姓名关键字，实时筛选..."
-        >
+            <template v-if="!loading">
+                <!-- 成绩管理（默认板块）：增删改查 + 筛选排序 + 导出 -->
+                <section v-if="activeSection === 'grades'">
+                    <AddForm :classes="classes" @refresh="refresh" />
 
-        <p v-if="message" class="msg">{{ message }}</p>
-        <p v-if="loading">正在从接口加载数据...</p>
+                    <!-- v-model 输入关键字；watch 里做了 300ms 防抖后再搜索 -->
+                    <input
+                        v-model="keyword"
+                        class="search"
+                        placeholder="输入姓名关键字，实时筛选..."
+                    >
 
-        <!-- 班级筛选：value 绑定真实 id（数字），"" = 全部，0 = 未分班 -->
-        <select class="class-filter" v-model="classFilter" @change="onClassFilter">
-            <option value="">全部班级</option>
-            <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}（{{ c.count }} 人）</option>
-            <option value="0">未分班</option>
-        </select>
+                    <div class="filters">
+                        <!-- 班级筛选：value 绑定真实 id（数字），"" = 全部，0 = 未分班 -->
+                        <select class="class-filter" v-model="classFilter" @change="onClassFilter">
+                            <option value="">全部班级</option>
+                            <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}（{{ c.count }} 人）</option>
+                            <option value="0">未分班</option>
+                        </select>
 
-        <!-- 排序：value 是 "字段-方向" 组合，refresh 里拆开传参 -->
-        <select class="sort-select" v-model="sortSel" @change="onSortChange">
-            <option value="name-asc">排序：姓名</option>
-            <option value="avg-desc">平均分 高→低</option>
-            <option value="avg-asc">平均分 低→高</option>
-            <option value="count-desc">门数 多→少</option>
-        </select>
+                        <!-- 排序：value 是 "字段-方向" 组合，refresh 里拆开传参 -->
+                        <select class="sort-select" v-model="sortSel" @change="onSortChange">
+                            <option value="name-asc">排序：姓名</option>
+                            <option value="avg-desc">平均分 高→低</option>
+                            <option value="avg-asc">平均分 低→高</option>
+                            <option value="count-desc">门数 多→少</option>
+                        </select>
+                    </div>
 
-        <button @click="showClasses = !showClasses">🏫 班级管理（{{ classes.length }}）</button>
+                    <StudentList
+                        :students="students"
+                        :classes="classes"
+                        @remove="handleRemove"
+                        @update="handleUpdate"
+                        @history="showHistory"
+                        @transfer="handleTransfer"
+                    />
 
-        <ClassManager v-if="showClasses" :classes="classes" @changed="onClassesChanged" />
+                    <!-- 分页控件：边界时按钮自动禁用（:disabled） -->
+                    <div class="pager" v-if="totalPages > 0">
+                        <button :disabled="page <= 1" @click="goPage(page - 1)">← 上一页</button>
+                        <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 人</span>
+                        <button :disabled="page >= totalPages" @click="goPage(page + 1)">下一页 →</button>
+                    </div>
 
-        <ChartPanel v-if="!loading" />
+                    <!-- 导出用 <a> 链接而非 fetch：浏览器对链接会自动带上缓存的基本认证凭据，
+                         并按 Content-Disposition 直接弹出下载 -->
+                    <a class="export-btn" href="/api/export">📥 导出 Excel</a>
+                </section>
 
-        <!-- 导入成功后调 refresh()：列表和统计立即反映新数据 -->
-        <ImportPanel v-if="!loading" @changed="refresh" />
+                <!-- 图表分析 -->
+                <section v-else-if="activeSection === 'charts'">
+                    <ChartPanel />
+                </section>
 
-        <StudentList
-            v-if="!loading"
-            :students="students"
-            :classes="classes"
-            @remove="handleRemove"
-            @update="handleUpdate"
-            @history="showHistory"
-            @transfer="handleTransfer"
-        />
+                <!-- 批量导入（导入会自动建班，完成后班级清单也要刷新） -->
+                <section v-else-if="activeSection === 'import'">
+                    <ImportPanel @changed="onClassesChanged" />
+                </section>
 
-        <!-- 分页控件：边界时按钮自动禁用（:disabled） -->
-        <div class="pager" v-if="totalPages > 0">
-            <button :disabled="page <= 1" @click="goPage(page - 1)">← 上一页</button>
-            <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 人</span>
-            <button :disabled="page >= totalPages" @click="goPage(page + 1)">下一页 →</button>
-        </div>
+                <!-- 班级管理 -->
+                <section v-else-if="activeSection === 'classes'">
+                    <ClassManager :classes="classes" @changed="onClassesChanged" />
+                </section>
 
-        <!-- 导出用 <a> 链接而非 fetch：浏览器对链接会自动带上缓存的基本认证凭据，
-             并按 Content-Disposition 直接弹出下载 -->
-        <a class="export-btn" href="/api/export">📥 导出 Excel</a>
+                <!-- 回收站 -->
+                <section v-else-if="activeSection === 'trash'">
+                    <TrashPanel
+                        :trash="trash"
+                        @restore="handleRestore"
+                        @purge="handlePurge"
+                    />
+                </section>
+            </template>
 
-        <button @click="showTrash = !showTrash">♻️ 回收站（{{ trash.length }}）</button>
-
-        <TrashPanel
-            v-if="showTrash"
-            :trash="trash"
-            @restore="handleRestore"
-            @purge="handlePurge"
-        />
-
-        <HistoryPanel
-            v-if="historyFor"
-            :name="historyFor"
-            :records="historyList"
-            @close="historyFor = null"
-        />
+            <!-- 历史弹窗：浮层，不属于任何板块 -->
+            <HistoryPanel
+                v-if="historyFor"
+                :name="historyFor"
+                :records="historyList"
+                @close="historyFor = null"
+            />
+        </main>
     </div>
 </template>
 
@@ -94,11 +122,17 @@ export default {
         return {
             students: [],     // 当前页的学生（来自信封）
             trash: [],
-            showTrash: false,
             classes: [],      // 班级清单（App 统一持有，筛选/管理/建学生共用）
-            showClasses: false,
             classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
             sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
+            activeSection: "grades", // 左侧导航当前板块（默认成绩管理）
+            sections: [       // 导航配置：加板块 = 加一项 + 模板加一个 section
+                { key: "grades", label: "成绩管理", icon: "📋" },
+                { key: "charts", label: "图表分析", icon: "📊" },
+                { key: "import", label: "批量导入", icon: "📥" },
+                { key: "classes", label: "班级管理", icon: "🏫" },
+                { key: "trash", label: "回收站", icon: "♻️" },
+            ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
             historyFor: null,
@@ -257,8 +291,82 @@ export default {
 <style>
 .app {
     font-family: "Microsoft YaHei", sans-serif;
-    max-width: 600px;
-    margin: 40px auto;
+    display: flex;
+    gap: 24px;
+    max-width: 1100px;
+    margin: 24px auto;
+    padding: 0 16px;
+    align-items: flex-start;
+}
+
+/* 左侧导航栏 */
+.sidebar {
+    width: 170px;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 12px 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    position: sticky;
+    top: 16px;
+}
+
+.sidebar h1 {
+    font-size: 16px;
+    text-align: center;
+    margin: 4px 0 12px;
+}
+
+.nav-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.nav-btn:hover {
+    background: #eaf4fd;
+}
+
+.nav-btn.active {
+    background: #3498db;
+    color: #ffffff;
+}
+
+.nav-count {
+    float: right;
+    background: #e74c3c;
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 0 6px;
+    font-size: 12px;
+}
+
+/* 右侧内容区 */
+.content {
+    flex: 1;
+    min-width: 0;
+}
+
+/* 筛选/排序一行放下 */
+.filters {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.filters select {
+    padding: 8px 10px;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    background: #ffffff;
 }
 
 .search {
