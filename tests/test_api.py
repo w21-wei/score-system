@@ -232,7 +232,8 @@ def test_export_excel(client):
 
 
 def test_export_excel_includes_class_column(client):
-    """导出内容级断言：学生表末列是班级，分班生带班名、未分班留空。"""
+    """导出内容级断言：列序与网页列表一致（姓名/班级/门数/平均分/状态），
+    分班生带班名、未分班留空。"""
     import io
 
     from openpyxl import load_workbook
@@ -245,10 +246,11 @@ def test_export_excel_includes_class_column(client):
     wb = load_workbook(io.BytesIO(r.data))
     ws = wb["学生成绩"]
     rows = list(ws.iter_rows(values_only=True))
-    assert rows[0] == ("姓名", "门数", "平均分", "状态", "班级")
+    assert rows[0] == ("姓名", "班级", "门数", "平均分", "状态")
     by_name = {row[0]: row for row in rows[1:]}
-    assert by_name["分班生"][4] == "三班"
-    assert by_name["无班生"][4] in ("", None)  # 未分班留空
+    assert by_name["分班生"][1] == "三班"
+    assert by_name["无班生"][1] in ("", None)  # 未分班留空
+    assert by_name["分班生"][2:] == (0, None, "暂无成绩")  # 没录成绩的学生
     # 第三个工作表"导入模板"：填上分数即可导回（round-trip 闭环）
     ws3 = wb["导入模板"]
     tpl = list(ws3.iter_rows(values_only=True))
