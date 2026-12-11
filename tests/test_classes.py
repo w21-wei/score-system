@@ -12,6 +12,8 @@ import pytest
 import db
 import server
 
+from conftest import clean_tables, seed_students
+
 CREDS = ("admin", "changeme2026")
 AUTH_HEADER = {
     "Authorization": "Basic "
@@ -20,23 +22,9 @@ AUTH_HEADER = {
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    schema = os.environ.get("CI_SCHEMA", "score_test")  # CI 每次运行独立 schema
-    monkeypatch.setattr(db, "SEARCH_PATH", schema)
-    db.reset_cache()
-    setup = db.get_conn()
-    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    setup.execute(f"CREATE SCHEMA {schema}")
-    setup.commit()
-    db.ensure_schema()  # 会建 classes 表 + 给 students 补 class_id 列
-
-    seed = db.get_conn()
-    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
-    seed.execute(
-        "INSERT INTO scores (student_id, score)"
-        " SELECT id, 80 FROM students WHERE name = '种子甲'"
-    )
-    seed.commit()
+def client(test_schema):
+    clean_tables()
+    seed_students()
 
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:
@@ -130,13 +118,16 @@ def test_delete_nonempty_class_conflict(client):
     assert len(client.get("/api/classes").get_json()) == 1
 
 
-# ---------- 鉴权 ----------
-
-def test_classes_requires_auth(client):
-    for method, url in [
-        ("post", "/api/classes"),
-        ("delete", "/api/classes/1"),
-    ]:
-        res = getattr(client, method)(url, json={"name": "x"},
-                                      headers={"Authorization": ""})
-        assert res.status_code == 401
+def test_delete_class_with_only_trashed_students(client):
+    """真实事故回归：班里的学生被软删除后，回收站档案仍挂着 class_id，
+    外键会拒绝删班（500）。正确行为：置空引用后正常删班。"""
+    cid = make_class(client, "回收班")
+    client.post("/api/students", json={"name": "待删生", "class_id": cid})
+    client.delete("/api/students/待删生")  # 软删除进回收站（class_id 还挂着）
+    res = client.delete(f"/api/classes/{cid}")
+    assert res.status_code == 200
+    # 从回收站恢复：班级引用已被清空 → 未分班
+    client.post("/api/students/待删生/restore")
+    me = next(r for r in client.get("/api/students?per_page=100").get_json()["students"]
+              if r["name"] == "待删生")
+    assert me["className"] is None

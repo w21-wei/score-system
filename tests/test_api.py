@@ -12,6 +12,8 @@ import pytest
 import db
 import server
 
+from conftest import clean_tables, seed_students
+
 CREDS = ("admin", "changeme2026")  # 与 server.py 的本地默认一致
 AUTH_HEADER = {
     "Authorization": "Basic "
@@ -20,27 +22,9 @@ AUTH_HEADER = {
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    """测试隔离：每个测试用独立的 PG schema。
-    本地默认 score_test；CI 里通过 CI_SCHEMA 环境变量传"运行编号"后缀，
-    让每次 CI 运行有自己的 schema——跨分支并行也不会互拆（run#31/#32 的教训）。"""
-    schema = os.environ.get("CI_SCHEMA", "score_test")
-    monkeypatch.setattr(db, "SEARCH_PATH", schema)
-    db.reset_cache()               # 丢弃旧连接：下一条连接才会带上新 search_path
-    setup = db.get_conn()          # SET search_path = schema
-    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    setup.execute(f"CREATE SCHEMA {schema}")
-    setup.commit()
-    db.ensure_schema()             # 在 score_test 里建表
-
-    # 播种稳定测试数据：测试不依赖真实库的内容，只依赖这条可控起点
-    seed = db.get_conn()
-    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
-    seed.execute(
-        "INSERT INTO scores (student_id, score)"
-        " SELECT id, 80 FROM students WHERE name = '种子甲'"
-    )
-    seed.commit()
+def client(test_schema):
+    clean_tables()                 # 每个测试只清数据（1 次往返），schema 整场共用
+    seed_students()
 
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:

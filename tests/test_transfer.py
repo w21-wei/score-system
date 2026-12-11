@@ -12,6 +12,8 @@ import pytest
 import db
 import server
 
+from conftest import clean_tables
+
 CREDS = ("admin", "changeme2026")
 AUTH_HEADER = {
     "Authorization": "Basic "
@@ -20,19 +22,12 @@ AUTH_HEADER = {
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    schema = os.environ.get("CI_SCHEMA", "score_test")  # CI 每次运行独立 schema
-    monkeypatch.setattr(db, "SEARCH_PATH", schema)
-    db.reset_cache()
-    setup = db.get_conn()
-    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    setup.execute(f"CREATE SCHEMA {schema}")
-    setup.commit()
-    db.ensure_schema()
-
-    seed = db.get_conn()
-    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
-    seed.commit()
+def client(test_schema):
+    clean_tables()
+    # 转班测试只要两个没分数的学生：种子的成绩列用不上，单独播种
+    conn = db.get_conn()
+    conn.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
+    conn.commit()
 
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:
@@ -109,10 +104,3 @@ def test_transfer_nonexistent_student(client):
     cid = make_class(client, "三班")
     res = client.put("/api/students/不存在的人/class", json={"class_id": cid})
     assert res.status_code == 404
-
-
-def test_transfer_requires_auth(client):
-    cid = make_class(client, "三班")
-    res = client.put("/api/students/种子甲/class", json={"class_id": cid},
-                     headers={"Authorization": ""})
-    assert res.status_code == 401

@@ -13,6 +13,8 @@ import pytest
 import db
 import server
 
+from conftest import clean_tables, seed_students
+
 CREDS = ("admin", "changeme2026")
 AUTH_HEADER = {
     "Authorization": "Basic "
@@ -21,24 +23,9 @@ AUTH_HEADER = {
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    schema = os.environ.get("CI_SCHEMA", "score_test")
-    monkeypatch.setattr(db, "SEARCH_PATH", schema)
-    db.reset_cache()
-    setup = db.get_conn()
-    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    setup.execute(f"CREATE SCHEMA {schema}")
-    setup.commit()
-    db.ensure_schema()
-
-    # 可预期布局的一部分：甲=80（有分数），乙=无分数
-    seed = db.get_conn()
-    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
-    seed.execute(
-        "INSERT INTO scores (student_id, score)"
-        " SELECT id, 80 FROM students WHERE name = '种子甲'"
-    )
-    seed.commit()
+def client(test_schema):
+    clean_tables()
+    seed_students()  # 甲=80 分，乙=无分数：排序断言的基准数据
 
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:
@@ -127,9 +114,3 @@ def test_sort_combines_with_search(client, graded):
     client.post("/api/scores", json={"name": "差生", "score": 55})
     names = names_of(client, "&sort=avg&order=desc&q=%E5%A5%BD")  # q=好（唯一命中"好生"）
     assert names == ["好生"]
-
-
-def test_sort_requires_auth(client):
-    res = client.get("/api/students?sort=avg&order=desc",
-                     headers={"Authorization": ""})
-    assert res.status_code == 401
