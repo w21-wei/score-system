@@ -33,7 +33,18 @@ class Conn:
             # 占位符翻译：psycopg2 用 %s，sqlite3 用 ?，业务代码统一写 %s
             sql = sql.replace("%s", "?")
         cur = self.raw.cursor()
-        cur.execute(sql, params)
+        try:
+            cur.execute(sql, params)
+        except Exception:
+            if BACKEND != "sqlite":
+                # 保险丝：PG 里一条 SQL 失败会把整个事务拖进"aborted"状态，
+                # 之后这条连接上的所有请求全部报 InFailedSqlTransaction——
+                # 共享连接被一次失败污染（真实事故）。就地回滚，连接立刻恢复干净。
+                try:
+                    self.raw.rollback()
+                except Exception:
+                    pass
+            raise  # 错误照常抛给业务层处理，这里只负责不让连接带伤上岗
         return cur  # 支持 fetchone()/fetchall()/lastrowid 链式使用
 
     def cursor(self):

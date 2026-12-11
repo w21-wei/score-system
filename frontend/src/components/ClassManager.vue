@@ -22,8 +22,15 @@
                     <td>{{ c.name }}</td>
                     <td>{{ c.count }} 人</td>
                     <td>
-                        <!-- 空班才可删：人数为 0 时按钮可用（后端同样兜底校验） -->
-                        <button class="del" :disabled="c.count > 0" @click="removeClass(c)">删除</button>
+                        <!-- 非空班禁用并给出原因（title 悬停可见）；两段式确认防误删 -->
+                        <button
+                            class="del"
+                            :disabled="c.count > 0"
+                            :title="c.count > 0 ? '班内还有学生，先转班再删' : ''"
+                            @click="removeClass(c)"
+                        >
+                            {{ confirmId === c.id ? '确认删除？' : '删除' }}
+                        </button>
                     </td>
                 </tr>
             </tbody>
@@ -40,7 +47,7 @@ export default {
     },
     emits: ["changed"],
     data() {
-        return { newName: "", creating: false, error: "" };
+        return { newName: "", creating: false, error: "", confirmId: null };
     },
     methods: {
         async createClass() {
@@ -67,8 +74,15 @@ export default {
             }
         },
         async removeClass(c) {
-            // 用浏览器原声 confirm 二次确认，防误删
-            if (!window.confirm(`确定删除班级「${c.name}」？`)) return;
+            // 两段式确认：第一次点只把按钮变成"确认删除？"，再点才真删。
+            // 不用 window.confirm——浏览器可能静默拦截它（用户勾过"不再显示"），点了就像没点。
+            // 确认态不自动复位（之前 3 秒超时太短，用户根本来不及点第二下）：
+            // 想反悔就再点一次别的班的删除，或刷新页面。
+            if (this.confirmId !== c.id) {
+                this.confirmId = c.id;
+                return;
+            }
+            this.confirmId = null;
             this.error = "";
             try {
                 const res = await fetch(`/api/classes/${c.id}`, { method: "DELETE" });
