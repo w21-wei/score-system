@@ -141,6 +141,12 @@ def ensure_schema():
         )
     """)
     cur.execute(f"""
+        CREATE TABLE IF NOT EXISTS subjects (
+            id   {id_pk},
+            name TEXT NOT NULL UNIQUE
+        )
+    """)
+    cur.execute(f"""
         CREATE TABLE IF NOT EXISTS scores (
             id         {id_pk},
             student_id INTEGER NOT NULL REFERENCES students(id),
@@ -186,6 +192,27 @@ def ensure_schema():
     else:
         cur.execute("ALTER TABLE score_history ADD COLUMN IF NOT EXISTS old_label TEXT")
         cur.execute("ALTER TABLE score_history ADD COLUMN IF NOT EXISTS new_label TEXT")
+    # 迁移 3：给已存在的 scores 表补 subject_id 列（学习科目支持）
+    if BACKEND == "sqlite":
+        score_cols = [r[1] for r in cur.execute("PRAGMA table_info(scores)").fetchall()]
+        if "subject_id" not in score_cols:
+            cur.execute(
+                "ALTER TABLE scores ADD COLUMN subject_id INTEGER REFERENCES subjects(id)"
+            )
+    else:
+        cur.execute("""
+            ALTER TABLE scores
+            ADD COLUMN IF NOT EXISTS subject_id INTEGER REFERENCES subjects(id)
+        """)
+    # 迁移 3b：默认科目"综合"——老成绩（subject_id 为空）全部划归它。
+    # 幂等：只在 subjects 表为空时插入；划归语句本身只影响 subject_id 为空的行，天然幂等
+    cur.execute("SELECT COUNT(*) FROM subjects")
+    if cur.fetchone()[0] == 0:
+        cur.execute("INSERT INTO subjects (name) VALUES ('综合')")
+    cur.execute("""
+        UPDATE scores SET subject_id = (SELECT id FROM subjects WHERE name = '综合')
+        WHERE subject_id IS NULL
+    """)
     conn.commit()  # DDL 提交
 
 

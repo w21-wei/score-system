@@ -2,6 +2,10 @@
 <template>
     <div class="form">
         <input v-model="newName" placeholder="姓名">
+        <select v-model="newSubject" class="subject-select">
+            <option value="">综合</option>
+            <option v-for="s in nonDefaultSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+        </select>
         <select v-model="newClass" class="class-select">
             <option value="">未分班</option>
             <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -16,10 +20,18 @@
 export default {
     props: {
         classes: { type: Array, default: () => [] },  // App 统一持有的班级清单
+        subjects: { type: Array, default: () => [] }, // App 统一持有的科目清单
+    },
+    computed: {
+        // "综合"是后端默认科目（不传 subject_id 就是它），下拉框里不重复展示
+        nonDefaultSubjects() {
+            return this.subjects.filter(s => s.name !== "综合");
+        },
     },
     data() {
         return {
             newName: "",
+            newSubject: "",  // "" = 综合；选中后值为科目 id（数字）
             newClass: "",  // "" = 未分班；选中班级后值为班级 id（数字）
             newScore: "",
             message: "",  // 表单自己的反馈文字（局部状态，不干扰全局）
@@ -43,10 +55,13 @@ export default {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });
+            // 录成绩：科目可选，没选就不发 subject_id（后端视为综合）
+            const scorePayload = { name: name, score: score };
+            if (this.newSubject !== "") scorePayload.subject_id = this.newSubject;
             const res = await fetch("/api/scores", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: name, score: score }),
+                body: JSON.stringify(scorePayload),
             });
             const result = await res.json();
             this.message = result.message || result.error;
