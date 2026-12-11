@@ -1,34 +1,19 @@
 # -*- coding: utf-8 -*-
 """分数段分布接口测试：SQL CASE 分档边界值 + 软删排除 + 播种数据参与计算。
-fixture 与 test_api.py 完全同模式（score_test 独立 schema + 播种 + 自动认证）。"""
-
-import os
+schema/清表/播种设施来自 tests/conftest.py（整场共用一次 schema 重建）。"""
 
 import pytest
 
-import db
 import server
+
+from conftest import clean_tables, seed_students
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    schema = os.environ.get("CI_SCHEMA", "score_test")  # CI 每次运行独立 schema
-    monkeypatch.setattr(db, "SEARCH_PATH", schema)
-    db.reset_cache()
-    setup = db.get_conn()
-    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    setup.execute(f"CREATE SCHEMA {schema}")
-    setup.commit()
-    db.ensure_schema()
-
+def client(test_schema):
     # 播种：种子甲 平均 80（s80 档），种子乙 无成绩（none 档）——断言必须算上它们
-    seed = db.get_conn()
-    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
-    seed.execute(
-        "INSERT INTO scores (student_id, score)"
-        " SELECT id, 80 FROM students WHERE name = '种子甲'"
-    )
-    seed.commit()
+    clean_tables()
+    seed_students()
 
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:

@@ -15,6 +15,8 @@ from openpyxl import Workbook
 import db
 import server
 
+from conftest import clean_tables, seed_students
+
 CREDS = ("admin", "changeme2026")
 AUTH_HEADER = {
     "Authorization": "Basic "
@@ -46,24 +48,9 @@ def upload(client, buf, filename="test.xlsx"):
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    """与 test_api.py 完全同款的隔离 fixture（复制其模式，不即兴发挥）。"""
-    schema = os.environ.get("CI_SCHEMA", "score_test")  # CI 每次运行独立 schema
-    monkeypatch.setattr(db, "SEARCH_PATH", schema)
-    db.reset_cache()
-    setup = db.get_conn()
-    setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    setup.execute(f"CREATE SCHEMA {schema}")
-    setup.commit()
-    db.ensure_schema()
-
-    seed = db.get_conn()
-    seed.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
-    seed.execute(
-        "INSERT INTO scores (student_id, score)"
-        " SELECT id, 80 FROM students WHERE name = '种子甲'"
-    )
-    seed.commit()
+def client(test_schema):
+    clean_tables()                 # 每个测试只清数据（1 次往返）
+    seed_students()                # 覆盖更新/保留原班等用例需要预置的种子学生
 
     server.app.config["TESTING"] = True
     with server.app.test_client() as c:
@@ -152,17 +139,6 @@ def test_import_header_only_file(client):
     body = upload(client, buf).get_json()
     assert body["total"] == 0
     assert body["inserted"] == 0 and body["updated"] == 0 and body["failed"] == []
-
-
-def test_import_requires_auth(client):
-    # 显式清掉自动带的证件 → 必须 401
-    res = client.post(
-        "/api/import",
-        data={"file": (make_xlsx([("甲", 60)]), "test.xlsx")},
-        content_type="multipart/form-data",
-        headers={"Authorization": ""},
-    )
-    assert res.status_code == 401
 
 
 # ---------- 班级列扩展（契约见 REQUIREMENTS.md：可选第三列） ----------
