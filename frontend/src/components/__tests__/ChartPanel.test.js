@@ -31,6 +31,11 @@ const fakeSubStats = [
     { id: 2, name: '物理', count: 1, avg: 60 },
     { id: 3, name: '综合', count: 0, avg: null },   // 无成绩科目：不进对比图
 ]
+const fakeClsStats = [
+    { id: 1, name: '一班', count: 2, avg: 90 },
+    { id: 2, name: '二班', count: 1, avg: 70 },
+    { id: 3, name: '三班', count: 0, avg: null },   // 空班：不进对比图
+]
 
 beforeEach(() => {
     initMock.mockClear()
@@ -42,18 +47,21 @@ beforeEach(() => {
         if (String(url).includes('/api/stats/subjects')) {
             return Promise.resolve({ json: async () => fakeSubStats })
         }
+        if (String(url).includes('/api/stats/classes')) {
+            return Promise.resolve({ json: async () => fakeClsStats })
+        }
         return Promise.resolve({ json: async () => fakeStudents })
     })
 })
 
 describe('ChartPanel 组件', () => {
-    it('并行拉取分布、学生、各科统计，初始化三张图', async () => {
+    it('并行拉取分布、学生、各科、各班统计，初始化四张图', async () => {
         mount(ChartPanel)
         await flushPromises()
 
-        expect(global.fetch).toHaveBeenCalledTimes(3)
-        expect(initMock).toHaveBeenCalledTimes(3)
-        expect(setOptionMock).toHaveBeenCalledTimes(3)
+        expect(global.fetch).toHaveBeenCalledTimes(4)
+        expect(initMock).toHaveBeenCalledTimes(4)
+        expect(setOptionMock).toHaveBeenCalledTimes(4)
     })
 
     it('饼图数据：来自 distribution 且过滤掉 0 人的档', async () => {
@@ -87,13 +95,28 @@ describe('ChartPanel 组件', () => {
         expect(subj.xAxis.data).not.toContain('综合')
     })
 
+    it('各班对比图：数据降序、空班（avg=null）被过滤，tooltip 带人数', async () => {
+        mount(ChartPanel)
+        await flushPromises()
+
+        const cls = setOptionMock.mock.calls[3][0]
+        expect(cls.xAxis.data).toEqual(['一班', '二班'])   // 90 > 70，三班(avg=null)被滤掉
+        expect(cls.series[0].data).toEqual([90, 70])
+        expect(cls.xAxis.data).not.toContain('三班')
+        // tooltip 闭包用的是过滤后的数组：dataIndex=0 应对应一班（2 人）
+        // 注意 echarts 的 formatter 收到的是参数数组 p（取 p[0]），不是单个对象
+        expect(cls.tooltip.formatter([{ name: '一班', value: 90, dataIndex: 0 }])).toContain('2 人')
+    })
+
     it('卸载时释放图表实例（dispose 防泄漏）', async () => {
         const wrapper = mount(ChartPanel)
         await flushPromises()
         const pieInstance = initMock.mock.results[0].value
         const subjInstance = initMock.mock.results[2].value
+        const clsInstance = initMock.mock.results[3].value
         wrapper.unmount()
         expect(pieInstance.dispose).toHaveBeenCalled()
         expect(subjInstance.dispose).toHaveBeenCalled()
+        expect(clsInstance.dispose).toHaveBeenCalled()
     })
 })
