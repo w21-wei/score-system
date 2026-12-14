@@ -254,6 +254,38 @@ def api_delete_class(class_id):
     return jsonify({"message": "班级已删除"})
 
 
+@app.route("/api/subjects")
+def api_list_subjects():
+    """科目清单：每个科目带成绩条数（学生成绩表里挂在该科下的记录数）。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT sub.id, sub.name, COUNT(sc.id)
+        FROM subjects sub
+        LEFT JOIN scores sc ON sc.subject_id = sub.id
+        GROUP BY sub.id, sub.name
+        ORDER BY sub.id
+    """).fetchall()
+    return jsonify([{"id": r[0], "name": r[1], "count": r[2]} for r in rows])
+
+
+@app.route("/api/subjects", methods=["POST"])
+def api_create_subject():
+    """新建科目。body {"name": "数学"}。返回：201 / 400 名字为空 / 409 重名"""
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "科目名不能为空"}), 400
+    conn = db.get_conn()
+    if conn.execute("SELECT id FROM subjects WHERE name = %s", (name,)).fetchone():
+        return jsonify({"error": f"科目 {name} 已存在"}), 409
+    conn.execute("INSERT INTO subjects (name) VALUES (%s)", (name,))
+    new_id = conn.execute(
+        "SELECT id FROM subjects WHERE name = %s", (name,)
+    ).fetchone()[0]
+    conn.commit()
+    return jsonify({"message": f"已创建科目：{name}", "id": new_id}), 201
+
+
 @app.route("/api/students/<name>", methods=["DELETE"])
 def api_delete_student(name):
     """软删除：只打标记移入回收站，不真删。
@@ -349,8 +381,13 @@ def api_update_scores(name):
         ).fetchone()[0]
         db.record_history(conn, name, "更新", old_avg, score, get_operator())
         conn.execute("DELETE FROM scores WHERE student_id = %s", (row[0],))
+        # 改分=替换为单门综合成绩（一期从简）：挂上默认科目，避免掉出科目统计
+        default_subject = conn.execute(
+            "SELECT id FROM subjects WHERE name = '综合'"
+        ).fetchone()
         conn.execute(
-            "INSERT INTO scores (student_id, score) VALUES (%s, %s)", (row[0], score)
+            "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+            (row[0], score, default_subject[0] if default_subject else None),
         )
         conn.commit()
     except psycopg2.Error:
@@ -575,13 +612,29 @@ def api_add_score():
     if row is None:
             return jsonify({"error": f"学生 {name} 不存在，请先添加"}), 404
 
+    # 可选科目：不传 = 默认科目"综合"（ensure_schema 保证它存在）；传了必须真实存在
+    raw_subject = data.get("subject_id")
+    if raw_subject:
+        subj = conn.execute(
+            "SELECT id, name FROM subjects WHERE id = %s", (raw_subject,)
+        ).fetchone()
+        if subj is None:
+            return jsonify({"error": f"科目 {raw_subject} 不存在"}), 400
+        subject_id, subject_name = subj
+    else:
+        subject_id, subject_name = conn.execute(
+            "SELECT id, name FROM subjects WHERE name = '综合'"
+        ).fetchone()
+
     conn.execute(
-        "INSERT INTO scores (student_id, score) VALUES (%s, %s)", (row[0], score)
+        "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+        (row[0], score, subject_id),
     )
-    # 审计：录入（旧值为空 → 新成绩）
-    db.record_history(conn, name, "录入", None, score, get_operator())
+    # 审计：录入（旧值为空 → 新成绩），label 带上科目名
+    db.record_history(conn, name, "录入", None, score, get_operator(),
+                      new_label=subject_name)
     conn.commit()
-    return jsonify({"message": f"{name} 的新成绩：{score}"}), 201
+    return jsonify({"message": f"{name} 的新成绩：{score}（{subject_name}）"}), 201
 
 
 @app.route("/api/import", methods=["POST"])

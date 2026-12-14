@@ -30,11 +30,13 @@ def test_schema():
 
 
 def clean_tables():
-    """清空全部业务表并重置自增 id（一次网络往返）。各文件的 client fixture 调用。"""
+    """清空全部业务表并重置自增 id（一次网络往返）。各文件的 client fixture 调用。
+    subjects 也被清，所以补种默认科目"综合"（录分接口不传科目时要查它）。"""
     conn = db.get_conn()
     conn.execute(
-        "TRUNCATE students, scores, score_history, classes RESTART IDENTITY CASCADE"
+        "TRUNCATE students, scores, score_history, classes, subjects RESTART IDENTITY CASCADE"
     )
+    conn.execute("INSERT INTO subjects (name) VALUES ('综合')")
     conn.commit()
 
 

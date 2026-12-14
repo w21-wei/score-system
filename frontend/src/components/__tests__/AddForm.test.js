@@ -75,14 +75,14 @@ describe('AddForm 组件', () => {
         const wrapper = mount(AddForm, {
             props: { classes: [{ id: 2, name: '三班' }, { id: 7, name: '五班' }] },
         })
-        // 下拉框渲染 + 默认选中"未分班"
-        const options = wrapper.findAll('option')
-        expect(options.length).toBe(3)                       // 未分班 + 两个班
-        expect(wrapper.find('select').element.value).toBe('')
+        // 下拉框渲染 + 默认选中"未分班"（断言锁定班级下拉框，别数到科目框头上）
+        const classOptions = wrapper.find('.class-select').findAll('option')
+        expect(classOptions.length).toBe(3)                       // 未分班 + 两个班
+        expect(wrapper.find('.class-select').element.value).toBe('')
 
         await wrapper.findAll('input')[0].setValue('李四')
-        // 规范写法：直接把"三班"选项标记为选中（setValue 靠值匹配，在 happy-dom 里不稳）
-        await wrapper.findAll('option')[1].setSelected()
+        // 规范写法：直接把"三班"选项标记为选中（用 class 定位班级框，别碰科目框）
+        await wrapper.find('.class-select').findAll('option')[1].setSelected()
         await wrapper.findAll('input')[1].setValue('90')
         await wrapper.find('button').trigger('click')
         await vi.waitFor(() => expect(wrapper.emitted('refresh')).toBeTruthy())

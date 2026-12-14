@@ -23,7 +23,7 @@
             <template v-if="!loading">
                 <!-- 成绩管理（默认板块）：增删改查 + 筛选排序 + 导出 -->
                 <section v-if="activeSection === 'grades'">
-                    <AddForm :classes="classes" @refresh="refresh" />
+                    <AddForm :classes="classes" :subjects="subjects" @refresh="refresh" />
 
                     <!-- v-model 输入关键字；watch 里做了 300ms 防抖后再搜索 -->
                     <input
@@ -125,6 +125,7 @@ export default {
             students: [],     // 当前页的学生（来自信封）
             trash: [],
             classes: [],      // 班级清单（App 统一持有，筛选/管理/建学生共用）
+            subjects: [],     // 科目清单（添加表单的下拉框用）
             classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
             sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
             refreshing: false,  // 刷新中指示器：慢网络下告诉用户"在干活，不是卡死"
@@ -166,6 +167,7 @@ export default {
             if (sec === "grades") {
                 this.page = 1;
                 this.refresh();
+                this.loadSubjects();  // 科目条数可能变了（录分/导入都会变）
             }
         },
     },
@@ -173,6 +175,7 @@ export default {
     async mounted() {
         await this.refresh();
         this.loadClasses();
+        this.loadSubjects();
     },
 
     methods: {
@@ -240,6 +243,12 @@ export default {
         async loadClasses() {
             const res = await fetch("/api/classes");
             this.classes = await res.json();
+        },
+
+        // 拉科目清单：添加表单的科目下拉框用
+        async loadSubjects() {
+            const res = await fetch("/api/subjects");
+            this.subjects = await res.json();
         },
 
         // 班级管理面板有增删 → 班级清单和学生列表都要刷新
