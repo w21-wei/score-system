@@ -78,10 +78,11 @@ def get_operator():
     return auth.username if auth else "anonymous"
 
 
-def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="name", order="asc"):
+def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="name", order="asc", subject_id=None):
     """分页查询在读学生。返回 (学生列表, 总数)。
     name_filter：按姓名模糊搜索（服务端 LIKE，配合分页使用）；
     class_id：None=全部；0=未分班（class_id IS NULL）；N=指定班级；
+    subject_id：None=跨全部科目聚合；N=只算该科目的成绩（门数/平均分都按此口径）；
     sort/order：排序。核心安全设计——ORDER BY 没法参数化，用白名单映射：
     sort 只能取 SORT_MAP 里的键，取不到就回退 s.name，用户输入永远拼不进 SQL。
     LIMIT/OFFSET：第 page 页取 per_page 行。"""
@@ -97,21 +98,29 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="n
 
     conn = db.get_conn()
     where = "WHERE s.is_deleted = 0"
-    params = []
+    where_params = []
     if name_filter:
         where += " AND s.name LIKE %s"
-        params.append(f"%{name_filter}%")
+        where_params.append(f"%{name_filter}%")
     if class_id is not None:
         if class_id == 0:  # 约定：0 表示"未分班"（真实班级 id 从 1 开始）
             where += " AND s.class_id IS NULL"
         else:
             where += " AND s.class_id = %s"
-            params.append(class_id)
+            where_params.append(class_id)
+
+    # 科目维度：筛科目时在 JOIN 条件里限定（聚合只算该科的成绩），
+    # join 参数在 SQL 文本里出现在 where 参数之前，拼参数时要保持这个顺序
+    join_sql = "LEFT JOIN scores sc ON sc.student_id = s.id"
+    join_params = []
+    if subject_id is not None:
+        join_sql += " AND sc.subject_id = %s"
+        join_params.append(subject_id)
 
     # 总数：外面包一层子查询，因为 GROUP BY 后每人才是一行
     total = conn.execute(
-        f"SELECT COUNT(*) FROM (SELECT s.id FROM students s {where})",
-        params,
+        f"SELECT COUNT(*) FROM (SELECT s.id FROM students s {join_sql} {where})",
+        join_params + where_params,
     ).fetchone()[0]
 
     offset = (page - 1) * per_page
@@ -127,13 +136,13 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="n
                s.class_id,
                c.name
         FROM students s
-        LEFT JOIN scores sc ON sc.student_id = s.id
+        {join_sql}
         LEFT JOIN classes c ON c.id = s.class_id
         {where}
         GROUP BY s.id, s.name, s.class_id, c.name
         ORDER BY {sort_col} {order_sql}{nulls_sql}
         LIMIT %s OFFSET %s
-    """, params + [per_page, offset]).fetchall()
+    """, join_params + where_params + [per_page, offset]).fetchall()
 
     label = {"pass": "及格", "fail": "不及格", "none": "暂无成绩"}
     students = [
@@ -191,7 +200,17 @@ def api_students():
     sort = (request.args.get("sort") or "name").strip().lower()
     order = (request.args.get("order") or "asc").strip().lower()
 
-    students, total = query_students(q, page, per_page, class_id, sort, order)
+    # 科目维度：?subject_id=N → 门数/平均分只算该科目（None=跨全部科目聚合）
+    raw_subject = request.args.get("subject_id")
+    if raw_subject:
+        try:
+            subject_id = int(raw_subject)
+        except ValueError:
+            return jsonify({"error": "subject_id 必须是数字"}), 400
+    else:
+        subject_id = None
+
+    students, total = query_students(q, page, per_page, class_id, sort, order, subject_id)
     return jsonify({
         "students": students,
         "total": total,
@@ -464,6 +483,22 @@ def api_stats():
     # 统计不参与分页：per_page 取超大值拿全量
     students, _total = query_students(per_page=10 ** 9)
     return jsonify(query_stats(students))
+
+
+@app.route("/api/stats/subjects")
+def api_stats_subjects():
+    """各科平均分对比（柱状图数据）：每科的成绩条数和平均分，按平均分降序。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT sub.id, sub.name, COUNT(sc.id), AVG(sc.score)
+        FROM subjects sub
+        LEFT JOIN scores sc ON sc.subject_id = sub.id
+        GROUP BY sub.id, sub.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST
+    """).fetchall()
+    return jsonify([
+        {"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows
+    ])
 
 
 @app.route("/api/stats/distribution")

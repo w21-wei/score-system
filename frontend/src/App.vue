@@ -48,6 +48,12 @@
                             <option value="count-desc">门数 多→少</option>
                         </select>
 
+                        <!-- 科目维度：选定科目后，门数/平均分只算该科（后端 JOIN 条件限定） -->
+                        <select class="subject-filter" v-model="subjectSel" @change="onSubjectChange">
+                            <option value="">全部科目</option>
+                            <option v-for="s in subjects" :key="s.id" :value="s.id">{{ s.name }}（{{ s.count }} 条）</option>
+                        </select>
+
                         <span v-if="refreshing" class="refreshing">⟳ 同步中...</span>
                     </div>
 
@@ -128,6 +134,7 @@ export default {
             subjects: [],     // 科目清单（添加表单的下拉框用）
             classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
             sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
+            subjectSel: "", // 科目维度：""=跨全部科目聚合，N=只看该科
             refreshing: false,  // 刷新中指示器：慢网络下告诉用户"在干活，不是卡死"
             activeSection: "grades", // 左侧导航当前板块（默认成绩管理）
             sections: [       // 导航配置：加板块 = 加一项 + 模板加一个 section
@@ -204,6 +211,10 @@ export default {
             const [sortKey, sortOrder] = this.sortSel.split("-");
             if (sortKey !== "name") params.set("sort", sortKey);
             if (sortOrder !== "asc") params.set("order", sortOrder);
+            // 科目维度：""=全部（不发参数）
+            if (this.subjectSel !== null && this.subjectSel !== "") {
+                params.set("subject_id", this.subjectSel);
+            }
 
             const res = await fetch("/api/students?" + params.toString());
             const data = await res.json();
@@ -235,6 +246,12 @@ export default {
 
         // 排序切换：同样回第 1 页
         onSortChange() {
+            this.page = 1;
+            this.refresh();
+        },
+
+        // 科目切换：同样回第 1 页（口径变了，页码没有延续意义）
+        onSubjectChange() {
             this.page = 1;
             this.refresh();
         },

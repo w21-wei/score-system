@@ -26,6 +26,11 @@ const fakeStudents = {
         { name: '王五', avg: null, count: 0, status: 'none' },   // 无成绩：不进柱状图
     ],
 }
+const fakeSubStats = [
+    { id: 1, name: '数学', count: 3, avg: 80 },
+    { id: 2, name: '物理', count: 1, avg: 60 },
+    { id: 3, name: '综合', count: 0, avg: null },   // 无成绩科目：不进对比图
+]
 
 beforeEach(() => {
     initMock.mockClear()
@@ -34,18 +39,21 @@ beforeEach(() => {
         if (String(url).includes('/api/stats/distribution')) {
             return Promise.resolve({ json: async () => fakeBands })
         }
+        if (String(url).includes('/api/stats/subjects')) {
+            return Promise.resolve({ json: async () => fakeSubStats })
+        }
         return Promise.resolve({ json: async () => fakeStudents })
     })
 })
 
 describe('ChartPanel 组件', () => {
-    it('并行拉取分布和学生数据，初始化两张图', async () => {
+    it('并行拉取分布、学生、各科统计，初始化三张图', async () => {
         mount(ChartPanel)
         await flushPromises()
 
-        expect(global.fetch).toHaveBeenCalledTimes(2)
-        expect(initMock).toHaveBeenCalledTimes(2)
-        expect(setOptionMock).toHaveBeenCalledTimes(2)
+        expect(global.fetch).toHaveBeenCalledTimes(3)
+        expect(initMock).toHaveBeenCalledTimes(3)
+        expect(setOptionMock).toHaveBeenCalledTimes(3)
     })
 
     it('饼图数据：来自 distribution 且过滤掉 0 人的档', async () => {
@@ -69,11 +77,23 @@ describe('ChartPanel 组件', () => {
         expect(bar.yAxis.data).not.toContain('王五')
     })
 
+    it('各科对比图：数据降序、无成绩科目（avg=null）被过滤', async () => {
+        mount(ChartPanel)
+        await flushPromises()
+
+        const subj = setOptionMock.mock.calls[2][0]
+        expect(subj.xAxis.data).toEqual(['数学', '物理'])  // 80 > 60，综合(avg=null)被滤掉
+        expect(subj.series[0].data).toEqual([80, 60])
+        expect(subj.xAxis.data).not.toContain('综合')
+    })
+
     it('卸载时释放图表实例（dispose 防泄漏）', async () => {
         const wrapper = mount(ChartPanel)
         await flushPromises()
         const pieInstance = initMock.mock.results[0].value
+        const subjInstance = initMock.mock.results[2].value
         wrapper.unmount()
         expect(pieInstance.dispose).toHaveBeenCalled()
+        expect(subjInstance.dispose).toHaveBeenCalled()
     })
 })
