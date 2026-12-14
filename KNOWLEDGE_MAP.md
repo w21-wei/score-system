@@ -117,6 +117,7 @@
 > ~~列表排序~~ ✅（PR #9 合并，2026-12-10）：ORDER BY 白名单映射（sort→SQL 片段字典，非法值回退默认）——ORDER BY 没法参数化，白名单是唯一正解；NULLS LAST 让无成绩学生恒垫底；测试教训：并列值的精确次序 SQL 不保证（用集合断言）、中英文混排先后取决于数据库 collation（用对照组比对而非硬编码次序）；
 > ~~测试提速~~ ✅（PR #11 合并，2026-12-11）：conftest.py 会话级 schema（整场只建 1 次）+ 每测试仅 TRUNCATE 清数据 + 删 5 个重复鉴权测试；CI 总耗时 8~10 分钟 → 5.4 分钟（↓约 40%）；fixture 是 pytest 自动注入的，conftest 里的普通函数要显式 import；
 > 协作节奏（2026-12-11 用户定）：小功能本地攒批，大改动攒够一批再提醒合并；平时只跑受影响的测试文件，全量回归留到合并前；
+> ~~学习科目一期~~ ✅（PR #12 合并，2026-12-14）：subjects 表 + scores.subject_id 列（第 6 次加列迁移）+ 默认科目"综合"承接全部老成绩（幂等：subjects 空表才插、UPDATE 只碰 NULL 行）；科目接口 + 录分带科目（label 审计带科目名）+ 表单科目下拉；教训：conftest 普通函数要显式 import（fixture 才自动注入）、TRUNCATE 清单要跟着新表走（漏了 subjects 导致跨测试残留）、赋值分支漏一个变量（UnboundLocalError 被测试当场抓获）；二期待做：按科目查看/统计图表/导入导出科目列；
 > ~~导入支持班级列~~ ✅（PR #5 合并，2026-12-09）：可选第三列自动建班 + 转班审计；
 > 学生转班：开发完成待合并（feature/transfer，45+43 测试全绿）——PUT /api/students/<name>/class，0=未分班，同班无操作不写审计，转班走 old_label/new_label 文本审计；
 > 审计表扩展一课：old_value/new_value 是分数的 REAL 列，班名等文本变更**加列**（old_label/new_label）而不复用数值列——历史语义不被污染；GitHub 推送间歇被墙：指数退避重试（30s→5min→10min），最晚隔夜必通
