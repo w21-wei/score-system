@@ -15,7 +15,10 @@
         </thead>
         <tbody>
             <tr v-for="s in students" :key="s.name">
-                <td>{{ s.name }}</td>
+                <td>
+                    <!-- 姓名可点击：打开学生详情档案（App 编排弹窗） -->
+                    <a href="javascript:void(0)" class="name-link" @click="$emit('profile', s.name)">{{ s.name }}</a>
+                </td>
                 <td>{{ s.className || '未分班' }}</td>
                 <td>{{ s.count }}</td>
                 <!-- 平均分格双态：正在编辑的行显示输入框 + 科目下拉 -->
@@ -70,7 +73,7 @@ export default {
         classes: { type: Array, default: () => [] },  // 转班下拉框的选项（App 统一持有）
         subjects: { type: Array, default: () => [] }, // 改分科目下拉的选项（综合永远在，不在列表里）
     },
-    emits: ['remove', 'update', 'history', 'transfer'],
+    emits: ['remove', 'update', 'history', 'transfer', 'profile'],
     data() {
         return {
             editingName: null, // 正在编辑谁（局部 UI 状态）
@@ -149,6 +152,15 @@ td {
     text-align: center;
     border-top: 1px solid #ecf0f1;
 }
+
+.name-link {
+    color: #2c3e50;
+    font-weight: bold;
+    text-decoration: none;
+    border-bottom: 1px dashed #7f8c8d;
+}
+
+.name-link:hover { color: #3498db; border-bottom-color: #3498db; }
 
 tbody tr:hover {
     background: #eaf4fd;

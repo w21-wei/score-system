@@ -65,6 +65,7 @@
                         @update="handleUpdate"
                         @history="showHistory"
                         @transfer="handleTransfer"
+                        @profile="handleProfile"
                     />
 
                     <!-- 分页控件：边界时按钮自动禁用（:disabled） -->
@@ -111,6 +112,15 @@
                 :records="historyList"
                 @close="historyFor = null"
             />
+
+            <!-- 学生详情档案弹窗：浮层，不属于任何板块 -->
+            <StudentProfile
+                v-if="profileName"
+                :student="profileStudent"
+                :scores="profileScores"
+                :records="profileHistory"
+                @close="profileName = null"
+            />
         </main>
     </div>
 </template>
@@ -120,12 +130,13 @@ import AddForm from './components/AddForm.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
+import StudentProfile from './components/StudentProfile.vue'
 import ChartPanel from './components/ChartPanel.vue'
 import ImportPanel from './components/ImportPanel.vue'
 import ClassManager from './components/ClassManager.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, HistoryPanel, ChartPanel, ImportPanel, ClassManager },
+    components: { AddForm, StudentList, TrashPanel, HistoryPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager },
 
     data() {
         return {
@@ -148,6 +159,11 @@ export default {
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
             historyFor: null,
+            // 学生详情档案弹窗（App 负责并行拉取成绩+历史，组件只管展示）
+            profileName: null,
+            profileStudent: null,   // 列表行对象（头部概要直接用它，不发请求）
+            profileScores: [],      // 各科成绩
+            profileHistory: [],     // 变更历史
             historyList: [],
             page: 1,          // 当前页码
             perPage: 5,       // 每页条数
@@ -299,6 +315,21 @@ export default {
             const res = await fetch(`/api/history/${encodeURIComponent(name)}`);
             this.historyList = await res.json();
             this.historyFor = name;
+        },
+
+        async handleProfile(name) {
+            // 头部概要直接复用列表行数据（不重复发请求）
+            this.profileStudent = this.students.find(s => s.name === name) || { name: name, count: 0, avg: null, status: 'none', statusText: '暂无成绩' };
+            this.profileScores = [];
+            this.profileHistory = [];
+            this.profileName = name;
+            // 并行拉取：Promise.all 同时发两个请求，总耗时 ≈ 最慢的那个
+            const [scoresRes, historyRes] = await Promise.all([
+                fetch(`/api/students/${encodeURIComponent(name)}/scores`),
+                fetch(`/api/history/${encodeURIComponent(name)}`),
+            ]);
+            if (scoresRes.ok) this.profileScores = await scoresRes.json();
+            if (historyRes.ok) this.profileHistory = await historyRes.json();
         },
 
         async handleRemove(name) {
