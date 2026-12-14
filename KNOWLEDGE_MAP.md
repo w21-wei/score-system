@@ -8,7 +8,7 @@
 
 - **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 46 个；已上 GitHub；九个 PR 全部合并：图表可视化(#1)、Excel 导入(#2)、echarts 按需加载(#3)、多班级(#4)、导入分班(#5)、学生转班(#6)、历史折线图(#7)、导出班级列(#8)、列表排序(#9)
 - **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 39+52 = 91（pytest）+ 前端 25+46 = 71（vitest）= **162 个，全绿，CI 自动执行**
+- **测试总量**：后端 64+28 = 92（pytest）+ 前端 46+25 = 71（vitest）= **163 个，全绿，CI 自动执行**
 - **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
 - **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
 - **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
@@ -119,6 +119,7 @@
 > 协作节奏（2026-12-11 用户定）：小功能本地攒批，大改动攒够一批再提醒合并；平时只跑受影响的测试文件，全量回归留到合并前；
 > ~~学习科目一期~~ ✅（PR #12 合并，2026-12-14）：subjects 表 + scores.subject_id 列（第 6 次加列迁移）+ 默认科目"综合"承接全部老成绩（幂等：subjects 空表才插、UPDATE 只碰 NULL 行）；科目接口 + 录分带科目（label 审计带科目名）+ 表单科目下拉；教训：conftest 普通函数要显式 import（fixture 才自动注入）、TRUNCATE 清单要跟着新表走（漏了 subjects 导致跨测试残留）、赋值分支漏一个变量（UnboundLocalError 被测试当场抓获）；
 > ~~学习科目二期~~ ✅（PR #13 合并，2026-12-14）：学生列表按科目算分（subject_id 在 JOIN 条件里限定，JOIN 参数排在 WHERE 参数前——参数顺序踩过一次）+ 各科平均分对比图（第三张图，动态 import 不变）；测试教训：fixture 注释和代码不一致（"丙在三班"但代码全放三班）——测试数据错比实现错更隐蔽；
+> ~~成绩明细的科目进出~~（PR #14 开发完成，2026-12-14）：成绩的身份从"一个学生一条"升级为"（学生, 科目）一条"——导入按此键覆盖旧分（老逻辑的"每人一条"被当作退化情况自然兼容）、导出"导入模板"sheet 换成可回导的"成绩明细"、改分接口可选 subject_id 只动指定科目；教训：**种子数据要跟着数据模型升级**——seed_students 播的还是 NULL subject_id 的老结构成绩，导致（学生,科目）覆盖逻辑找不到旧分（审计 old=None），播种函数补上 subject_id=综合 后 41 个相关测试全过；
 > ~~导入支持班级列~~ ✅（PR #5 合并，2026-12-09）：可选第三列自动建班 + 转班审计；
 > 学生转班：开发完成待合并（feature/transfer，45+43 测试全绿）——PUT /api/students/<name>/class，0=未分班，同班无操作不写审计，转班走 old_label/new_label 文本审计；
 > 审计表扩展一课：old_value/new_value 是分数的 REAL 列，班名等文本变更**加列**（old_label/new_label）而不复用数值列——历史语义不被污染；GitHub 推送间歇被墙：指数退避重试（30s→5min→10min），最晚隔夜必通

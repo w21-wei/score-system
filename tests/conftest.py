@@ -41,11 +41,12 @@ def clean_tables():
 
 
 def seed_students():
-    """播种基础数据：种子甲(80分) / 种子乙(无分)。"""
+    """播种基础数据：种子甲(80分，综合科) / 种子乙(无分)。"""
     conn = db.get_conn()
     conn.execute("INSERT INTO students (name) VALUES ('种子甲'), ('种子乙')")
     conn.execute(
-        "INSERT INTO scores (student_id, score)"
-        " SELECT id, 80 FROM students WHERE name = '种子甲'"
+        "INSERT INTO scores (student_id, score, subject_id)"
+        " SELECT id, 80, (SELECT id FROM subjects WHERE name = '综合')"
+        " FROM students WHERE name = '种子甲'"
     )
     conn.commit()

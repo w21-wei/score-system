@@ -394,20 +394,46 @@ def api_update_scores(name):
     if row is None:
             return jsonify({"error": f"学生 {name} 不存在"}), 404
     try:
-        # 审计：记录"旧平均分 → 新成绩"
-        old_avg = conn.execute(
-            "SELECT AVG(score) FROM scores WHERE student_id = %s", (row[0],)
-        ).fetchone()[0]
-        db.record_history(conn, name, "更新", old_avg, score, get_operator())
-        conn.execute("DELETE FROM scores WHERE student_id = %s", (row[0],))
-        # 改分=替换为单门综合成绩（一期从简）：挂上默认科目，避免掉出科目统计
-        default_subject = conn.execute(
-            "SELECT id FROM subjects WHERE name = '综合'"
-        ).fetchone()
-        conn.execute(
-            "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
-            (row[0], score, default_subject[0] if default_subject else None),
-        )
+        # 可选科目：传了 → 只替换该科成绩（其他科目原封不动）；不传 → 维持现状（全清+综合一条）
+        raw_subject = data.get("subject_id")
+        if raw_subject:
+            subj = conn.execute(
+                "SELECT id, name FROM subjects WHERE id = %s", (raw_subject,)
+            ).fetchone()
+            if subj is None:
+                conn.rollback()
+                return jsonify({"error": f"科目 {raw_subject} 不存在"}), 400
+            subject_id, subject_name = subj
+            prev = conn.execute(
+                "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
+                (row[0], subject_id),
+            ).fetchone()
+            old_score = prev[0] if prev else None
+            db.record_history(conn, name, "更新", old_score, score, get_operator(),
+                              new_label=subject_name)
+            conn.execute(
+                "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
+                (row[0], subject_id),
+            )
+            conn.execute(
+                "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+                (row[0], score, subject_id),
+            )
+        else:
+            # 审计：记录"旧平均分 → 新成绩"
+            old_avg = conn.execute(
+                "SELECT AVG(score) FROM scores WHERE student_id = %s", (row[0],)
+            ).fetchone()[0]
+            db.record_history(conn, name, "更新", old_avg, score, get_operator())
+            conn.execute("DELETE FROM scores WHERE student_id = %s", (row[0],))
+            # 改分=替换为单门综合成绩（一期从简）：挂上默认科目，避免掉出科目统计
+            default_subject = conn.execute(
+                "SELECT id FROM subjects WHERE name = '综合'"
+            ).fetchone()
+            conn.execute(
+                "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+                (row[0], score, default_subject[0] if default_subject else None),
+            )
         conn.commit()
     except psycopg2.Error:
         conn.rollback()
@@ -458,11 +484,19 @@ def api_export():
     for name, action, old, new, changed_at in hist:
         ws2.append([name, action, old, new, changed_at])
 
-    # 第三个工作表：导入模板。分数留空待填，班级预填当前值——填完可直接用"批量导入"导回
-    ws3 = wb.create_sheet("导入模板")
-    ws3.append(["姓名", "分数", "班级"])
-    for s in students:
-        ws3.append([s["name"], None, s["className"] or ""])
+    # 第三个工作表：成绩明细（一行一条成绩记录）。它本身就是可导回的模板——
+    # 用"批量导入"导回时按（学生，科目）覆盖，改完分数直接导回即可
+    ws3 = wb.create_sheet("成绩明细")
+    ws3.append(["姓名", "科目", "分数"])
+    detail = conn.execute("""
+        SELECT s.name, sub.name, sc.score
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id
+        LEFT JOIN subjects sub ON sub.id = sc.subject_id
+        ORDER BY s.name, sub.id
+    """).fetchall()
+    for d_name, d_subject, d_score in detail:
+        ws3.append([d_name, d_subject or "综合", d_score])
 
     # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
     buf = io.BytesIO()
@@ -713,14 +747,21 @@ def api_import():
     name_i = col_of("姓名", "名字")
     score_i = col_of("分数", "平均分")
     class_i = col_of("班级")
+    subject_i = col_of("科目")
     if name_i is None or score_i is None:
-        name_i, score_i, class_i = 0, 1, 2  # 表头对不上 → 按老位置兜底
+        name_i, score_i, class_i, subject_i = 0, 1, 2, None
 
     conn = db.get_conn()
     inserted = updated = 0
     classes_created = 0
+    subjects_created = 0
     class_cache = {}  # 班名 → id 的本次导入内缓存：同名班只查/建一次
-    failed = []
+    subject_cache = {}
+
+    default_subject = conn.execute(
+        "SELECT id, name FROM subjects WHERE name = '综合'"
+    ).fetchone()
+    default_subject_id = default_subject[0] if default_subject else None
 
     def get_or_create_class(cname):
         """班名 → 班级 id。库里没有就自动建（本次导入内同班只建一次）。"""
@@ -739,6 +780,27 @@ def api_import():
         class_cache[cname] = row[0]
         return row[0]
 
+    def resolve_subject(sname):
+        """科目名 → (id, name)。空名 = 默认"综合"；不存在自动建（对称于自动建班）。"""
+        nonlocal subjects_created
+        if not sname:
+            return default_subject_id, "综合"
+        if sname in subject_cache:
+            return subject_cache[sname]
+        row = conn.execute(
+            "SELECT id, name FROM subjects WHERE name = %s", (sname,)
+        ).fetchone()
+        if row is None:
+            conn.execute("INSERT INTO subjects (name) VALUES (%s)", (sname,))
+            row = conn.execute(
+                "SELECT id, name FROM subjects WHERE name = %s", (sname,)
+            ).fetchone()
+            subjects_created += 1
+        subject_cache[sname] = row
+        return row[0], row[1]
+
+    failed = []
+
     for row_no, r in enumerate(rows, start=2):  # 行号按 xlsx 真实行号：首条数据是第 2 行
         # 空行（两个格子都空）静默跳过：Excel 拖动常带出尾部空行，不算错误
         if r is None or (r[0] is None and len(r) < 2) or all(c is None for c in r):
@@ -749,6 +811,10 @@ def api_import():
         raw_class = r[class_i] if class_i is not None and len(r) > class_i else None
         excel_class = str(raw_class).strip()[:30] if raw_class is not None else ""
         excel_class = excel_class or None
+        # 可选科目列：空 = 综合科；不存在的科目自动创建
+        raw_subject = r[subject_i] if subject_i is not None and len(r) > subject_i else None
+        excel_subject = str(raw_subject).strip()[:30] if raw_subject is not None else ""
+        excel_subject = excel_subject or None
 
         if not name:
             failed.append({"row": row_no, "name": "", "reason": "姓名为空"})
@@ -783,16 +849,22 @@ def api_import():
                         "UPDATE students SET class_id = %s WHERE id = %s",
                         (new_class_id, sid),
                     )
-                # 覆盖更新成绩：与 PUT /api/scores/<name> 同款（删旧插新 + 历史留痕）
-                old_avg = conn.execute(
-                    "SELECT AVG(score) FROM scores WHERE student_id = %s",
-                    (sid,),
-                ).fetchone()[0]
-                db.record_history(conn, name, "导入", old_avg, score, get_operator())
-                conn.execute("DELETE FROM scores WHERE student_id = %s", (sid,))
+                # 按（学生，科目）覆盖成绩：只动这一科，其他科目原封不动
+                subj_id, subj_name = resolve_subject(excel_subject)
+                prev = conn.execute(
+                    "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
+                    (sid, subj_id),
+                ).fetchone()
+                old_score = prev[0] if prev else None
+                db.record_history(conn, name, "导入", old_score, score, get_operator(),
+                                  new_label=subj_name)
                 conn.execute(
-                    "INSERT INTO scores (student_id, score) VALUES (%s, %s)",
-                    (sid, score),
+                    "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
+                    (sid, subj_id),
+                )
+                conn.execute(
+                    "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+                    (sid, score, subj_id),
                 )
                 updated += 1
             else:
@@ -804,11 +876,13 @@ def api_import():
                 new_id = conn.execute(
                     "SELECT id FROM students WHERE name = %s", (name,)
                 ).fetchone()[0]
+                subj_id, subj_name = resolve_subject(excel_subject)
                 conn.execute(
-                    "INSERT INTO scores (student_id, score) VALUES (%s, %s)",
-                    (new_id, score),
+                    "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+                    (new_id, score, subj_id),
                 )
-                db.record_history(conn, name, "录入", None, score, get_operator())
+                db.record_history(conn, name, "录入", None, score, get_operator(),
+                                  new_label=subj_name)
                 inserted += 1
             conn.commit()  # 每行落账：前面的行不受后面失败的影响
         except psycopg2.Error:
@@ -819,7 +893,8 @@ def api_import():
 
     return jsonify(
         {"total": len(rows), "inserted": inserted, "updated": updated,
-         "classesCreated": classes_created, "failed": failed}
+         "classesCreated": classes_created, "subjectsCreated": subjects_created,
+         "failed": failed}
     )
 
 
