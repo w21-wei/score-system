@@ -1,0 +1,112 @@
+<!-- 科目管理面板：建科目、看成绩条数、删科目。
+     与 ClassManager 完全对称的写法：数据由 App 统一持有（录分下拉/筛选器共用同一份），
+     操作成功后 emit("changed") 让 App 重拉科目列表。
+     删除三分支由后端把关：有成绩 409 / 默认科目"综合" 400 / 空科目 200。 -->
+<template>
+    <div class="subject-manager">
+        <h2>📚 科目管理</h2>
+
+        <div class="row">
+            <input v-model.trim="newName" placeholder="新科目名称，如：物理" @keyup.enter="createSubject" />
+            <button :disabled="!newName || creating" @click="createSubject">
+                {{ creating ? "创建中..." : "建科目" }}
+            </button>
+        </div>
+        <p v-if="error" class="err">{{ error }}</p>
+
+        <table v-if="subjects.length">
+            <thead>
+                <tr><th>科目</th><th>成绩条数</th><th></th></tr>
+            </thead>
+            <tbody>
+                <tr v-for="s in subjects" :key="s.id">
+                    <td>{{ s.name }}</td>
+                    <td>{{ s.count }} 条</td>
+                    <td>
+                        <!-- 默认科目禁删并给出原因；有成绩的科目后端 409 拦截 -->
+                        <button
+                            class="del"
+                            :disabled="s.name === '综合'"
+                            :title="s.name === '综合' ? '综合是默认科目，不允许删除' : ''"
+                            @click="removeSubject(s)"
+                        >
+                            {{ confirmId === s.id ? '确认删除？' : '删除' }}
+                        </button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <p v-else class="hint">还没有科目，先建一个吧。</p>
+    </div>
+</template>
+
+<script>
+export default {
+    name: "SubjectManager",
+    props: {
+        subjects: { type: Array, required: true },  // App 统一拉取后传入
+    },
+    emits: ["changed"],
+    data() {
+        return { newName: "", creating: false, error: "", confirmId: null };
+    },
+    methods: {
+        async createSubject() {
+            if (!this.newName) return;
+            this.creating = true;
+            this.error = "";
+            try {
+                const res = await fetch("/api/subjects", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: this.newName }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.error = data.error || "创建失败";
+                } else {
+                    this.newName = "";
+                    this.$emit("changed");
+                }
+            } catch {
+                this.error = "网络错误，请重试";
+            } finally {
+                this.creating = false;
+            }
+        },
+        async removeSubject(s) {
+            // 两段式确认（同 ClassManager）：第一次点变"确认删除？"，再点才真删。
+            if (this.confirmId !== s.id) {
+                this.confirmId = s.id;
+                return;
+            }
+            this.confirmId = null;
+            this.error = "";
+            try {
+                const res = await fetch(`/api/subjects/${s.id}`, { method: "DELETE" });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.error = data.error || "删除失败";
+                } else {
+                    this.$emit("changed");
+                }
+            } catch {
+                this.error = "网络错误，请重试";
+            }
+        },
+    },
+};
+</script>
+
+<style scoped>
+.subject-manager { background: #fff; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.subject-manager h2 { margin: 0 0 8px; font-size: 16px; }
+.row { display: flex; gap: 8px; margin-bottom: 8px; }
+.row input { flex: 1; }
+.err { color: #c0392b; }
+.hint { color: #888; }
+.subject-manager table { border-collapse: collapse; width: 100%; }
+.subject-manager th, .subject-manager td { border: 1px solid #ddd; padding: 4px 10px; font-size: 14px; text-align: left; }
+.del { color: #c0392b; }
+.del:disabled { color: #bbb; cursor: not-allowed; }
+</style>

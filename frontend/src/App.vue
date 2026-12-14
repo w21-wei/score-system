@@ -95,6 +95,11 @@
                     <ClassManager :classes="classes" @changed="onClassesChanged" />
                 </section>
 
+                <!-- 科目管理（增删会改科目下拉和筛选器，changed 里一并重拉） -->
+                <section v-else-if="activeSection === 'subjects'">
+                    <SubjectManager :subjects="subjects" @changed="onSubjectsChanged" />
+                </section>
+
                 <!-- 回收站 -->
                 <section v-else-if="activeSection === 'trash'">
                     <TrashPanel
@@ -134,9 +139,10 @@ import StudentProfile from './components/StudentProfile.vue'
 import ChartPanel from './components/ChartPanel.vue'
 import ImportPanel from './components/ImportPanel.vue'
 import ClassManager from './components/ClassManager.vue'
+import SubjectManager from './components/SubjectManager.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, HistoryPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager },
+    components: { AddForm, StudentList, TrashPanel, HistoryPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager },
 
     data() {
         return {
@@ -154,6 +160,7 @@ export default {
                 { key: "charts", label: "图表分析", icon: "📊" },
                 { key: "import", label: "批量导入", icon: "📥" },
                 { key: "classes", label: "班级管理", icon: "🏫" },
+                { key: "subjects", label: "科目管理", icon: "📚" },
                 { key: "trash", label: "回收站", icon: "♻️" },
             ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
@@ -188,6 +195,7 @@ export default {
         // 回来看的是过期数据（比如班级人数没变，删除按钮假可点 → 409）
         activeSection(sec) {
             if (sec === "classes") this.loadClasses();
+            if (sec === "subjects") this.loadSubjects();  // 别的板块可能录了分/建了科目
             if (sec === "grades") {
                 this.page = 1;
                 this.refresh();
@@ -288,6 +296,13 @@ export default {
         // 班级管理面板有增删 → 班级清单和学生列表都要刷新
         async onClassesChanged() {
             await this.loadClasses();
+            this.refresh();
+        },
+
+        // 科目管理面板有增删 → 科目清单、学生列表（科目筛选可能失效）都要刷新
+        async onSubjectsChanged() {
+            await this.loadSubjects();
+            this.subjectSel = "";  // 删掉的科目可能正是当前筛选值，回退到"全部科目"
             this.refresh();
         },
 

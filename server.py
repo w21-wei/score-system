@@ -305,6 +305,30 @@ def api_create_subject():
     return jsonify({"message": f"已创建科目：{name}", "id": new_id}), 201
 
 
+@app.route("/api/subjects/<int:subject_id>", methods=["DELETE"])
+def api_delete_subject(subject_id):
+    """删科目：三分支——
+    ① 默认科目"综合" 400 拒删（它是"无科目老成绩"的承接兜底，删了兜底逻辑就断）；
+    ② 科目下还有成绩 409 拒删（与班级"班内有人拒删"对称，防误删）；
+    ③ 空科目正常删除。"""
+    conn = db.get_conn()
+    row = conn.execute(
+        "SELECT name FROM subjects WHERE id = %s", (subject_id,)
+    ).fetchone()
+    if row is None:
+        return jsonify({"error": "科目不存在"}), 404
+    if row[0] == "综合":
+        return jsonify({"error": "综合是默认科目，不允许删除"}), 400
+    used = conn.execute(
+        "SELECT COUNT(*) FROM scores WHERE subject_id = %s", (subject_id,)
+    ).fetchone()[0]
+    if used:
+        return jsonify({"error": f"该科目下还有 {used} 条成绩，先删成绩再删科目"}), 409
+    conn.execute("DELETE FROM subjects WHERE id = %s", (subject_id,))
+    conn.commit()
+    return jsonify({"message": "科目已删除"})
+
+
 @app.route("/api/students/<name>", methods=["DELETE"])
 def api_delete_student(name):
     """软删除：只打标记移入回收站，不真删。
