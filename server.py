@@ -459,6 +459,29 @@ def api_history(name):
     ])
 
 
+@app.route("/api/students/<name>/scores")
+def api_student_scores(name):
+    """一人各科成绩明细（档案弹窗用）：综合固定第一，其余按科目名排序。
+    学生不存在或已进回收站 → 404。"""
+    conn = db.get_conn()
+    stu = conn.execute(
+        "SELECT id FROM students WHERE name = %s AND is_deleted = 0", (name,)
+    ).fetchone()
+    if stu is None:
+        return jsonify({"error": f"学生 {name} 不存在"}), 404
+    rows = conn.execute("""
+        SELECT sub.id, sub.name, sc.score
+        FROM scores sc
+        JOIN subjects sub ON sub.id = sc.subject_id
+        WHERE sc.student_id = %s
+        ORDER BY (sub.name = '综合') DESC, sub.name
+    """, (stu[0],)).fetchall()
+    return jsonify([
+        {"subject_id": sid, "subject": sname, "score": score}
+        for sid, sname, score in rows
+    ])
+
+
 @app.route("/api/export")
 def api_export():
     """导出 Excel：内存生成 .xlsx（两个工作表），以附件形式发给浏览器下载。

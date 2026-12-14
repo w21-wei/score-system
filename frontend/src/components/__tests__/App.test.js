@@ -179,4 +179,49 @@ describe('App.vue 编排层', () => {
         expect(stu.statusText).toBe('及格')       // 状态徽章同步换算
         expect(stu.count).toBe(1)                // 服务端语义：改分=替换为单门成绩
     })
+
+    // ---- 学生详情档案：点姓名开弹窗，成绩+历史并行拉取 ----
+    it('点姓名打开档案弹窗：并行请求各科成绩和变更历史', async () => {
+        installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+
+        const calls = []
+        global.fetch = vi.fn(async (url) => {
+            calls.push(String(url))
+            const u = String(url)
+            if (u.endsWith('/scores')) {
+                return jsonResp([{ subject_id: 1, subject: '综合', score: 95 }])
+            }
+            if (u.startsWith('/api/history/')) {
+                return jsonResp([{ action: '更新', old: 88, new: 95, time: '2026-12-14', operator: 'admin' }])
+            }
+            return jsonResp([])
+        })
+
+        await wrapper.find('.name-link').trigger('click')
+        await flushPromises()
+
+        // 两个接口各恰好请求一次（并行编排，不是先后串行触发的重复请求）
+        expect(calls.filter(c => c.endsWith('/scores')).length).toBe(1)
+        expect(calls.filter(c => c.includes('/api/history/')).length).toBe(1)
+        // 弹窗渲染：头部概要 + 各科成绩
+        expect(wrapper.text()).toContain('张三 的档案')
+        expect(wrapper.text()).toContain('综合')
+        expect(wrapper.vm.profileName).toBe('张三')
+    })
+
+    it('档案弹窗关闭：close 事件复位 profileName', async () => {
+        installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+        global.fetch = vi.fn(async () => jsonResp([]))
+
+        await wrapper.find('.name-link').trigger('click')
+        await flushPromises()
+        expect(wrapper.vm.profileName).toBe('张三')
+
+        await wrapper.find('.profile-mask').trigger('click')
+        expect(wrapper.vm.profileName).toBe(null)
+    })
 })

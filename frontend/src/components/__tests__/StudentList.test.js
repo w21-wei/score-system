@@ -56,6 +56,12 @@ describe('StudentList 组件', () => {
         expect(wrapper.emitted('history')[0]).toEqual(['李四'])
     })
 
+    it('点姓名：广播 profile 事件并带姓名（档案入口）', async () => {
+        const wrapper = mountList()
+        await wrapper.findAll('.name-link')[1].trigger('click')  // 第二行姓名
+        expect(wrapper.emitted('profile')[0]).toEqual(['李四'])
+    })
+
     // ---- 行内编辑 ----
     it('点改：出现编辑框并预填当前平均分；保存后广播 update', async () => {
         const wrapper = mountList()
