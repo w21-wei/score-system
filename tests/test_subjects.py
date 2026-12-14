@@ -116,3 +116,60 @@ def test_add_score_nonexistent_subject(client):
     client.post("/api/students", json={"name": "某生"})
     res = client.post("/api/scores", json={"name": "某生", "score": 80, "subject_id": 999})
     assert res.status_code == 400
+
+
+# ---------- 二期：按科目算分 + 各科统计 ----------
+
+@pytest.fixture()
+def subject_data(client):
+    """可预期布局：甲 数学90/物理60，乙 数学70（都不分班）；丙 在 三班 只考 数学80。"""
+    math_id = make_subject(client, "数学")
+    phy_id = make_subject(client, "物理")
+    cid = client.post("/api/classes", json={"name": "三班"}).get_json()["id"]
+    for name, subj, score in [("甲生", math_id, 90), ("甲生", phy_id, 60),
+                              ("乙生", math_id, 70)]:
+        client.post("/api/students", json={"name": name})
+        client.post("/api/scores", json={"name": name, "score": score, "subject_id": subj})
+    client.post("/api/students", json={"name": "丙生", "class_id": cid})
+    client.post("/api/scores", json={"name": "丙生", "score": 80, "subject_id": math_id})
+    return {"math": math_id, "phy": phy_id, "class": cid}
+
+
+def test_subject_filter_changes_aggregation(client, subject_data):
+    # 数学维度：甲=90（1门），乙=70；物理维度：甲=60，乙 没考 → null
+    rows = client.get(f"/api/students?per_page=100&subject_id={subject_data['math']}").get_json()["students"]
+    by = {r["name"]: r for r in rows}
+    assert by["甲生"]["count"] == 1 and by["甲生"]["avg"] == 90
+    assert by["乙生"]["avg"] == 70
+
+    rows = client.get(f"/api/students?per_page=100&subject_id={subject_data['phy']}").get_json()["students"]
+    by = {r["name"]: r for r in rows}
+    assert by["甲生"]["avg"] == 60
+    assert by["乙生"]["avg"] is None          # 物理没考过 → 暂无成绩
+    assert by["乙生"]["statusText"] == "暂无成绩"
+
+
+def test_no_subject_filter_aggregates_all(client, subject_data):
+    # 不传 subject_id：甲跨两科 (90+60)/2=75，门数 2（现状回归）
+    rows = client.get("/api/students?per_page=100").get_json()["students"]
+    by = {r["name"]: r for r in rows}
+    assert by["甲生"]["count"] == 2
+    assert by["甲生"]["avg"] == 75
+
+
+def test_subject_filter_combines_with_class(client, subject_data):
+    # 三班 + 数学：只有 丙生（80）；甲乙不在三班
+    q = f"&subject_id={subject_data['math']}&class_id={subject_data['class']}"
+    rows = client.get(f"/api/students?per_page=100{q}").get_json()["students"]
+    assert [(r["name"], r["avg"]) for r in rows] == [("丙生", 80)]
+
+
+def test_stats_subjects_endpoint(client, subject_data):
+    stats = client.get("/api/stats/subjects").get_json()
+    by_name = {s["name"]: s for s in stats}
+    assert by_name["数学"]["count"] == 3 and by_name["数学"]["avg"] == 80  # (90+70+80)/3
+    assert by_name["物理"]["avg"] == 60
+    # 按平均分降序：数学(80) 在 物理(60) 前；综合(无成绩) 垫底
+    order = [s["name"] for s in stats]
+    assert order.index("数学") < order.index("物理") < order.index("综合")
+    assert by_name["综合"]["avg"] is None
