@@ -558,6 +558,25 @@ def api_stats_subjects():
     ])
 
 
+@app.route("/api/stats/classes")
+def api_stats_classes():
+    """各班平均分对比（柱状图数据）：只统计真实班级（未分班不上图）。
+    count = 班内在读学生数（排除回收站），avg = 班内全体成绩总平均。
+    JOIN 条件里带 is_deleted=0，回收站学生既不进 count 也不进 avg。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT c.id, c.name, COUNT(DISTINCT s.id), AVG(sc.score)
+        FROM classes c
+        LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        GROUP BY c.id, c.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST
+    """).fetchall()
+    return jsonify([
+        {"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows
+    ])
+
+
 @app.route("/api/stats/distribution")
 def api_distribution():
     """分数段分布：按每个学生的平均分切五档，返回各档人数（饼图数据）。
