@@ -5,7 +5,8 @@
 <template>
     <div class="import-panel">
         <h2>📥 批量导入成绩</h2>
-        <p class="hint">选择 .xlsx 文件（表头：姓名、分数，可选第三列"班级"——不存在的班会自动创建），已有学生将覆盖更新。</p>
+        <p class="hint">选择 .xlsx 文件（表头：姓名、分数，可选"班级"列——不存在的班会自动创建；可选"科目"列——不填默认综合科，科目不存在会自动创建），已有学生按"姓名+科目"覆盖更新。</p>
+        <p class="hint">提示：导出的 Excel 里有"成绩明细"表（姓名/科目/分数），改完分数可以直接导回来。</p>
 
         <input type="file" accept=".xlsx" @change="onFileChange" />
         <button :disabled="!file || importing" @click="doImport">
@@ -21,6 +22,7 @@
                 <span class="ok">新增 {{ result.inserted }}</span> ·
                 <span class="ok">更新 {{ result.updated }}</span> ·
                 <span class="ok">新建班级 {{ result.classesCreated || 0 }}</span> ·
+                <span class="ok">新建科目 {{ result.subjectsCreated || 0 }}</span> ·
                 <span :class="result.failed.length ? 'bad' : 'ok'">
                     失败 {{ result.failed.length }}
                 </span>

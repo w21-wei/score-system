@@ -60,6 +60,7 @@
                     <StudentList
                         :students="students"
                         :classes="classes"
+                        :subjects="subjects"
                         @remove="handleRemove"
                         @update="handleUpdate"
                         @history="showHistory"
@@ -310,8 +311,21 @@ export default {
             if (res.ok) await this.refresh();
         },
 
-        async handleUpdate({ name, score }) {
-            // 乐观更新：改分是"删旧成绩插一条新成绩"（服务端逻辑），本地同步模拟
+        async handleUpdate({ name, score, subject_id }) {
+            if (subject_id) {
+                // 改具体科目：本地无法准确算"门数/平均分"（别的科目成绩还在），
+                // 不做假装计算，直接调接口，refreshing 指示器兜底
+                const res = await fetch(`/api/scores/${encodeURIComponent(name)}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ score: score, subject_id: subject_id }),
+                });
+                const result = await res.json();
+                this.message = result.message || result.error;
+                if (res.ok) await this.refresh();
+                return;
+            }
+            // 改"综合"（老场景）：乐观更新——改分是"删旧成绩插一条新成绩"（服务端逻辑），本地同步模拟
             const stu = this.students.find(s => s.name === name);
             if (stu) {
                 stu.count = 1;

@@ -18,14 +18,19 @@
                 <td>{{ s.name }}</td>
                 <td>{{ s.className || '未分班' }}</td>
                 <td>{{ s.count }}</td>
-                <!-- 平均分格双态：正在编辑的行显示输入框 -->
+                <!-- 平均分格双态：正在编辑的行显示输入框 + 科目下拉 -->
                 <td>
-                    <input
-                        v-if="editingName === s.name"
-                        v-model="editScore"
-                        class="edit-input"
-                        @keyup.enter="saveEdit"
-                    >
+                    <template v-if="editingName === s.name">
+                        <input
+                            v-model="editScore"
+                            class="edit-input"
+                            @keyup.enter="saveEdit"
+                        >
+                        <select v-model="editSubjectId" class="edit-subject-select">
+                            <option value="">综合</option>
+                            <option v-for="sub in subjects" :key="sub.id" :value="sub.id">{{ sub.name }}</option>
+                        </select>
+                    </template>
                     <span v-else>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</span>
                 </td>
                 <td>
@@ -63,12 +68,14 @@ export default {
     props: {
         students: { type: Array, required: true },
         classes: { type: Array, default: () => [] },  // 转班下拉框的选项（App 统一持有）
+        subjects: { type: Array, default: () => [] }, // 改分科目下拉的选项（综合永远在，不在列表里）
     },
     emits: ['remove', 'update', 'history', 'transfer'],
     data() {
         return {
             editingName: null, // 正在编辑谁（局部 UI 状态）
             editScore: "",     // 编辑框里的新成绩
+            editSubjectId: "", // 编辑时选的科目（""=综合，数字=科目 id）
             transferringName: null, // 正在给谁转班
             transferClassId: 0,     // 转班目标（数字：0=未分班，N=班级 id）
         };
@@ -94,10 +101,12 @@ export default {
         startEdit(s) {
             this.editingName = s.name;
             this.editScore = s.avg === null ? "" : s.avg; // 预填当前分数
+            this.editSubjectId = "";  // 每次进编辑态都重置回"综合"
         },
         cancelEdit() {
             this.editingName = null;
             this.editScore = "";
+            this.editSubjectId = "";
         },
         saveEdit() {
             const score = parseFloat(this.editScore);
@@ -106,7 +115,12 @@ export default {
                 return;
             }
             // 校验通过 → 广播"更新"事件并携带数据 → 父组件调 PUT 接口
-            this.$emit('update', { name: this.editingName, score: score });
+            // 选了具体科目时带 subject_id（后端只覆盖该科），""（综合）时不带
+            const payload = { name: this.editingName, score: score };
+            if (this.editSubjectId !== "") {
+                payload.subject_id = Number(this.editSubjectId);
+            }
+            this.$emit('update', payload);
             this.cancelEdit();
         },
     },
@@ -167,6 +181,13 @@ tbody tr:hover {
     border: 1px solid #3498db;
     border-radius: 4px;
     outline: none;
+}
+
+.edit-subject-select {
+    margin-left: 6px;
+    padding: 4px 6px;
+    border: 1px solid #3498db;
+    border-radius: 4px;
 }
 
 .badge {
