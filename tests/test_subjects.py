@@ -92,6 +92,40 @@ def test_create_subject_empty_name_rejected(client):
     assert res.status_code == 400
 
 
+# ---------- 科目删除（科目管理界面） ----------
+
+def test_delete_empty_subject_ok(client):
+    sid = make_subject(client, "体育")
+    res = client.delete(f"/api/subjects/{sid}")
+    assert res.status_code == 200
+    subs = client.get("/api/subjects").get_json()
+    assert not any(s["id"] == sid for s in subs)
+
+
+def test_delete_default_subject_rejected(client):
+    zonghe = next(s for s in client.get("/api/subjects").get_json()
+                  if s["name"] == "综合")
+    res = client.delete(f"/api/subjects/{zonghe['id']}")
+    assert res.status_code == 400
+    assert "不允许删除" in res.get_json()["error"]
+
+
+def test_delete_subject_with_scores_conflict(client):
+    sid = make_subject(client, "数学")
+    client.post("/api/students", json={"name": "分科生"})
+    client.post("/api/scores", json={"name": "分科生", "score": 92, "subject_id": sid})
+    res = client.delete(f"/api/subjects/{sid}")
+    assert res.status_code == 409
+    assert "1 条成绩" in res.get_json()["error"]
+    # 拒删后科目还在
+    assert any(s["id"] == sid for s in client.get("/api/subjects").get_json())
+
+
+def test_delete_subject_not_found(client):
+    res = client.delete("/api/subjects/99999")
+    assert res.status_code == 404
+
+
 # ---------- 录分带科目 ----------
 
 def test_add_score_with_subject(client):
