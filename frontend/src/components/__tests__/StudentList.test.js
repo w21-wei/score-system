@@ -93,6 +93,58 @@ describe('StudentList 组件', () => {
         expect(wrapper.emitted('update')).toBeFalsy()
     })
 
+    // ---- 科目化改分（科目前端收官） ----
+    it('编辑态渲染科目下拉，默认综合，且综合不在科目列表里', async () => {
+        const wrapper = mount(StudentList, {
+            props: {
+                students: fakeStudents,
+                subjects: [{ id: 2, name: '数学' }, { id: 3, name: '物理' }],
+            },
+        })
+        await wrapper.findAll('.edit-btn')[0].trigger('click')
+
+        const sel = wrapper.find('.edit-subject-select')
+        expect(sel.exists()).toBe(true)
+        const texts = sel.findAll('option').map(o => o.text())
+        expect(texts[0]).toBe('综合')                    // 默认项永远是综合
+        expect(texts).toContain('数学')
+        expect(texts).toContain('物理')
+        expect(texts.filter(t => t === '综合').length).toBe(1)  // 综合不重复（它不进 subjects prop）
+        expect(sel.element.value).toBe('')               // 默认选中综合
+    })
+
+    it('选了科目保存：update 事件带上 subject_id（数字）', async () => {
+        const wrapper = mount(StudentList, {
+            props: {
+                students: fakeStudents,
+                subjects: [{ id: 2, name: '数学' }],
+            },
+        })
+        await wrapper.findAll('.edit-btn')[0].trigger('click')
+        await wrapper.find('.edit-input').setValue('95')
+        // 教训复用：select.setValue 按值匹配在 happy-dom 里对动态绑定 option 不稳，
+        // 必须用 option.setSelected() 让 v-model 拿到 option 的真实 :value（数字 2）
+        await wrapper.findAll('.edit-subject-select option')[1].setSelected()
+        await wrapper.find('.edit-input').trigger('keyup.enter')
+
+        expect(wrapper.emitted('update')[0]).toEqual([{ name: '张三', score: 95, subject_id: 2 }])
+    })
+
+    it('不选科目保存：update 事件不带 subject_id（老语义不变）', async () => {
+        const wrapper = mount(StudentList, {
+            props: {
+                students: fakeStudents,
+                subjects: [{ id: 2, name: '数学' }],
+            },
+        })
+        await wrapper.findAll('.edit-btn')[0].trigger('click')
+        await wrapper.find('.edit-input').setValue('95')
+        await wrapper.find('.edit-input').trigger('keyup.enter')
+
+        expect(wrapper.emitted('update')[0]).toEqual([{ name: '张三', score: 95 }])
+        expect(wrapper.emitted('update')[0][0]).not.toHaveProperty('subject_id')
+    })
+
     // ---- 转班（行内下拉模式，交互仿"改成绩"） ----
     it('转班：行内下拉选班，确认后广播 transfer 事件并复位', async () => {
         const wrapper = mount(StudentList, {

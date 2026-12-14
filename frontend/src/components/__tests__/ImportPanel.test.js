@@ -70,4 +70,18 @@ describe('ImportPanel 组件', () => {
         wrapper.vm.onFileChange({ target: { files: [new File(['x'], 'b.xlsx')] } })
         expect(wrapper.vm.result).toBeNull()
     })
+
+    // ---- 科目前端收官：提示文案 + 新建科目计数 ----
+    it('提示文案说明科目列与成绩明细回导', () => {
+        const wrapper = mount(ImportPanel)
+        expect(wrapper.text()).toContain('科目')
+        expect(wrapper.text()).toContain('自动创建')
+        expect(wrapper.text()).toContain('成绩明细')
+    })
+
+    it('报告展示新建科目数（subjectsCreated）', async () => {
+        const wrapper = mount(ImportPanel)
+        await importWith(wrapper, { total: 2, inserted: 2, updated: 0, classesCreated: 0, subjectsCreated: 3, failed: [] })
+        expect(wrapper.text()).toContain('新建科目 3')
+    })
 })
