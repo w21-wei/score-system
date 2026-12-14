@@ -235,7 +235,7 @@ def test_export_excel_includes_class_column(client):
     assert by_name["分班生"][1] == "三班"
     assert by_name["无班生"][1] in ("", None)  # 未分班留空
     assert by_name["分班生"][2:] == (0, None, "暂无成绩")  # 没录成绩的学生
-    # 第三个工作表"导入模板"：填上分数即可导回（round-trip 闭环）
-    ws3 = wb["导入模板"]
+    # 第三个工作表"成绩明细"：一行一条成绩，本身就是可导回的模板
+    ws3 = wb["成绩明细"]
     tpl = list(ws3.iter_rows(values_only=True))
-    assert tpl[0] == ("姓名", "分数", "班级")
+    assert tpl[0] == ("姓名", "科目", "分数")
