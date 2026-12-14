@@ -61,6 +61,7 @@
                         :students="students"
                         :classes="classes"
                         :subjects="subjects"
+                        :current-subject="currentSubjectName"
                         @remove="handleRemove"
                         @update="handleUpdate"
                         @history="showHistory"
@@ -201,6 +202,15 @@ export default {
                 this.refresh();
                 this.loadSubjects();  // 科目条数可能变了（录分/导入都会变）
             }
+        },
+    },
+
+    computed: {
+        // 当前科目筛选对应的科目名（''=全部科目）：传给列表做列头动态显示
+        currentSubjectName() {
+            if (this.subjectSel === "" || this.subjectSel === null) return "";
+            const sub = this.subjects.find(s => String(s.id) === String(this.subjectSel));
+            return sub ? sub.name : "";
         },
     },
 
