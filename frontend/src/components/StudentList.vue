@@ -7,8 +7,9 @@
             <tr>
                 <th>姓名</th>
                 <th>班级</th>
-                <th>门数</th>
-                <th>平均分</th>
+                <!-- 按科目筛选时列头带科目名：让"平均分是哪科的一眼可辨" -->
+                <th>{{ currentSubject ? `${currentSubject}·门数` : '门数' }}</th>
+                <th>{{ currentSubject ? `${currentSubject}·平均分` : '平均分' }}</th>
                 <th>状态</th>
                 <th>操作</th>
             </tr>
@@ -72,6 +73,7 @@ export default {
         students: { type: Array, required: true },
         classes: { type: Array, default: () => [] },  // 转班下拉框的选项（App 统一持有）
         subjects: { type: Array, default: () => [] }, // 改分科目下拉的选项（综合永远在，不在列表里）
+        currentSubject: { type: String, default: '' }, // 当前科目筛选的名字（''=全部科目聚合）
     },
     emits: ['remove', 'update', 'history', 'transfer', 'profile'],
     data() {

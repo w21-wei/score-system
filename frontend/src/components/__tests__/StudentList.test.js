@@ -41,6 +41,24 @@ describe('StudentList 组件', () => {
         expect(badges[2].classes()).toContain('none')
     })
 
+    // ---- 科目筛选的列头提示（让"平均分是哪科的一眼可辨"） ----
+    it('未选科目：列头保持"门数/平均分"', () => {
+        const wrapper = mountList()
+        const headers = wrapper.findAll('thead th').map(th => th.text())
+        expect(headers).toContain('门数')
+        expect(headers).toContain('平均分')
+    })
+
+    it('选了科目：列头变成"数学·门数/数学·平均分"', () => {
+        const wrapper = mount(StudentList, {
+            props: { students: fakeStudents, currentSubject: '数学' },
+        })
+        const headers = wrapper.findAll('thead th').map(th => th.text())
+        expect(headers).toContain('数学·门数')
+        expect(headers).toContain('数学·平均分')
+        expect(headers).not.toContain('门数')
+    })
+
     // ---- 事件广播 ----
     it('点删除：向父组件广播 remove 事件并带上姓名', async () => {
         const wrapper = mountList()
