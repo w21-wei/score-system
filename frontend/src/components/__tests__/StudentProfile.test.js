@@ -1,81 +1,195 @@
-// StudentProfile 档案弹窗组件测试。
-// 纯展示组件：数据全靠 props 注入，断言渲染 + close 事件。
-// 内嵌 HistoryPanel（含动态 import echarts），必须像 ChartPanel 一样 mock 掉。
-
-import { describe, it, expect, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+// StudentProfile 卡片（操作中枢）测试。
+// 覆盖：概要渲染 / 成绩表行内改分 / 删单科两段式 / 加成绩（只列没分的科目）/
+//       转班 / 删学生两段式 / 内嵌 HistoryPanel / 遮罩关闭。
+// vi.mock 替换 echarts（happy-dom 无画布，HistoryPanel 内部会动态 import）。
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import StudentProfile from '../StudentProfile.vue'
 
-// jsdom 无 canvas，真 echarts 会每帧报错——与 ChartPanel.test.js 同款替换
-vi.mock('echarts', () => ({
-    init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn() })),
+const { initMock, setOptionMock } = vi.hoisted(() => ({
+    initMock: vi.fn(),
+    setOptionMock: vi.fn(),
 }))
+vi.mock('echarts', () => ({
+    init: initMock.mockImplementation(() => ({ setOption: setOptionMock, dispose: vi.fn() })),
+}))
+
+const jsonResp = (data, ok = true) => ({ ok, json: async () => data })
 
 const student = {
     name: '张三', className: '三班', count: 2, avg: 75,
-    status: 'pass', statusText: '及格',
+    classId: 3, status: 'pass', statusText: '及格',
 }
 const scores = [
     { subject_id: 1, subject: '综合', score: 80 },
     { subject_id: 2, subject: '数学', score: 90 },
 ]
-const records = [
-    { action: '更新', old: 80, new: 90, time: '2026-12-14 10:00', operator: 'admin' },
+const subjects = [
+    { id: 1, name: '综合' },
+    { id: 2, name: '数学' },
+    { id: 3, name: '物理' },   // 张三还没物理成绩 → 加成绩下拉里应该有
 ]
+const records = [
+    { action: '更新', old: 80, new: 90, time: '2026-12-15 10:00', operator: 'admin' },
+]
+const classes = [{ id: 3, name: '三班' }, { id: 4, name: '四班' }]
 
-function mountProfile(props = {}) {
+beforeEach(() => {
+    initMock.mockClear()
+    setOptionMock.mockClear()
+    global.fetch = vi.fn(async () => jsonResp({ message: 'ok' }))
+})
+
+function mountCard(props = {}) {
     return mount(StudentProfile, {
-        props: { student, scores, records, ...props },
+        props: { student, scores, records, classes, subjects, ...props },
     })
 }
 
-describe('StudentProfile 档案弹窗', () => {
-    it('头部概要：门数/平均分从各科成绩算全貌（班级来自列表数据）', () => {
-        const wrapper = mountProfile()
+describe('StudentProfile 卡片（操作中枢）', () => {
+    // ---- 渲染 ----
+    it('头部概要：门数/平均分从各科成绩算全貌，班级来自列表数据', () => {
+        const wrapper = mountCard()
         const summary = wrapper.find('.summary')
         expect(summary.text()).toContain('三班')
-        expect(summary.text()).toContain('门数：2 门有成绩')   // scores.length，不是列表行的 count
-        expect(summary.text()).toContain('平均分：85.0')       // (80+90)/2，与下方成绩表一致
+        expect(summary.text()).toContain('门数：2 门有成绩')
+        expect(summary.text()).toContain('平均分：85.0')   // (80+90)/2
         expect(summary.find('.badge').classes()).toContain('pass')
     })
 
-    it('无成绩时：门数 0、平均分暂无', () => {
-        const wrapper = mountProfile({ scores: [] })
-        expect(wrapper.find('.summary').text()).toContain('门数：0 门有成绩')
-        expect(wrapper.find('.summary').text()).toContain('平均分：暂无')
-    })
-
-    it('各科成绩表逐行渲染', () => {
-        const wrapper = mountProfile()
+    it('各科成绩表逐行渲染，每行有改/删按钮', () => {
+        const wrapper = mountCard()
         const rows = wrapper.findAll('.score-table tbody tr')
         expect(rows.length).toBe(2)
         expect(rows[0].text()).toContain('综合')
         expect(rows[1].text()).toContain('数学')
-        expect(rows[1].text()).toContain('90')
+        expect(wrapper.findAll('.mini-btn').length).toBeGreaterThanOrEqual(4)  // 每行 改+删
     })
 
-    it('无成绩时显示占位文案', () => {
-        const wrapper = mountProfile({ scores: [] })
+    it('无成绩时：显示占位文案 + 门数 0 + 平均分暂无', () => {
+        const wrapper = mountCard({ scores: [] })
         expect(wrapper.text()).toContain('暂无成绩记录')
-        expect(wrapper.find('.score-table').exists()).toBe(false)
+        expect(wrapper.find('.summary').text()).toContain('门数：0 门有成绩')
+        expect(wrapper.find('.summary').text()).toContain('平均分：暂无')
     })
 
+    it('加成绩下拉只列还没分的科目（综合/数学有分了，只剩物理）', () => {
+        const wrapper = mountCard()
+        const opts = wrapper.find('.add-row select').findAll('option')
+            .map(o => o.text()).filter(t => t !== '选择科目')
+        expect(opts).toEqual(['物理'])
+    })
+
+    // ---- 改分 ----
+    it('行内改分：点改出现输入框并预填，保存发 PUT 带 subject_id，发 changed', async () => {
+        const wrapper = mountCard()
+        const row = wrapper.findAll('.score-table tbody tr')[1]  // 数学行
+        await row.findAll('.mini-btn')[0].trigger('click')       // 点"改"
+
+        const input = row.find('.edit-input')
+        expect(input.element.value).toBe('90')                   // 预填旧分
+        await input.setValue('95')
+        await row.findAll('button').find(b => b.text() === '保存').trigger('click')
+        await flushPromises()
+
+        const [url, opts] = global.fetch.mock.calls[0]
+        expect(url).toBe('/api/scores/' + encodeURIComponent('张三'))
+        expect(opts.method).toBe('PUT')
+        expect(JSON.parse(opts.body)).toEqual({ score: 95, subject_id: 2 })
+        expect(wrapper.emitted('changed')).toBeTruthy()
+    })
+
+    it('改分非法值：就地报错，不发请求', async () => {
+        const wrapper = mountCard()
+        const row = wrapper.findAll('.score-table tbody tr')[0]
+        await row.findAll('.mini-btn')[0].trigger('click')
+        await row.find('.edit-input').setValue('999')
+        await row.findAll('button').find(b => b.text() === '保存').trigger('click')
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('0~100')
+        expect(global.fetch).not.toHaveBeenCalled()
+    })
+
+    // ---- 删单科（两段式） ----
+    it('删单科：第一点只变"确认删除？"，第二点才发 DELETE 并发 changed', async () => {
+        const wrapper = mountCard()
+        const row = wrapper.findAll('.score-table tbody tr')[0]
+        await row.findAll('.mini-btn')[1].trigger('click')       // 点"删"（进入确认态）
+        expect(row.text()).toContain('确认删除？')
+        expect(global.fetch).not.toHaveBeenCalled()
+
+        await row.findAll('button').find(b => b.text() === '确认删除？').trigger('click')
+        await flushPromises()
+
+        const [url, opts] = global.fetch.mock.calls[0]
+        expect(url).toBe(`/api/scores/${encodeURIComponent('张三')}/1`)
+        expect(opts.method).toBe('DELETE')
+        expect(wrapper.emitted('changed')).toBeTruthy()
+    })
+
+    // ---- 加成绩 ----
+    it('加成绩：POST 带 name/score/subject_id，发 changed，表单复位', async () => {
+        const wrapper = mountCard()
+        await wrapper.find('.add-row select').findAll('option')[1].setSelected()  // 物理
+        await wrapper.find('.add-row .edit-input').setValue('70')
+        await wrapper.find('.add-row button').trigger('click')
+        await flushPromises()
+
+        const [url, opts] = global.fetch.mock.calls[0]
+        expect(url).toBe('/api/scores')
+        expect(opts.method).toBe('POST')
+        expect(JSON.parse(opts.body)).toEqual({ name: '张三', score: 70, subject_id: 3 })
+        expect(wrapper.emitted('changed')).toBeTruthy()
+        expect(wrapper.vm.addVal).toBe('')                       // 表单复位
+    })
+
+    // ---- 转班 ----
+    it('转班：概要里点转班出下拉，选四班确认后发 PUT，发 changed', async () => {
+        const wrapper = mountCard()
+        await wrapper.findAll('.mini-btn')[0].trigger('click')   // 概要里的"转班"
+        expect(wrapper.find('.summary .inline-select').exists()).toBe(true)
+
+        // 选"四班"（下拉第 2 个 option：0=未分班, 1=三班, 2=四班）
+        await wrapper.find('.summary .inline-select').findAll('option')[2].setSelected()
+        await wrapper.findAll('button').find(b => b.text() === '确认').trigger('click')
+        await flushPromises()
+
+        const [url, opts] = global.fetch.mock.calls[0]
+        expect(url).toBe(`/api/students/${encodeURIComponent('张三')}/class`)
+        expect(opts.method).toBe('PUT')
+        expect(JSON.parse(opts.body)).toEqual({ class_id: 4 })
+        expect(wrapper.emitted('changed')).toBeTruthy()
+    })
+
+    // ---- 删学生（两段式，进回收站） ----
+    it('删学生：两段式确认后 DELETE 学生，发 changed + close', async () => {
+        const wrapper = mountCard()
+        await wrapper.find('.del-student-row .del-text').trigger('click')  // 第一点
+        expect(wrapper.text()).toContain('移入回收站')
+        expect(global.fetch).not.toHaveBeenCalled()
+
+        await wrapper.findAll('button').find(b => b.text() === '确认移入').trigger('click')
+        await flushPromises()
+
+        const [url, opts] = global.fetch.mock.calls[0]
+        expect(url).toBe(`/api/students/${encodeURIComponent('张三')}`)
+        expect(opts.method).toBe('DELETE')
+        expect(wrapper.emitted('changed')).toBeTruthy()
+        expect(wrapper.emitted('close')).toBeTruthy()            // 人走了卡片关
+    })
+
+    // ---- 历史 + 关闭 ----
     it('内嵌 HistoryPanel：复用历史渲染而不是重复造轮子', () => {
-        const wrapper = mountProfile()
+        const wrapper = mountCard()
         expect(wrapper.text()).toContain('张三 的成绩变更历史')
         expect(wrapper.text()).toContain('更新')
         expect(wrapper.text()).toContain('admin')
     })
 
     it('点遮罩关闭：广播 close 事件', async () => {
-        const wrapper = mountProfile()
+        const wrapper = mountCard()
         await wrapper.find('.profile-mask').trigger('click')
-        expect(wrapper.emitted('close')).toBeTruthy()
-    })
-
-    it('HistoryPanel 自带的关闭按钮也能关整个档案', async () => {
-        const wrapper = mountProfile()
-        await wrapper.find('.close-btn').trigger('click')
         expect(wrapper.emitted('close')).toBeTruthy()
     })
 })
