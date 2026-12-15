@@ -465,6 +465,42 @@ def api_update_scores(name):
     return jsonify({"message": f"{name} 的成绩已更新为 {score}"})
 
 
+@app.route("/api/scores/<name>/<int:subject_id>", methods=["DELETE"])
+def api_delete_score(name, subject_id):
+    """删除该生该科成绩（学生卡片操作中枢用）。
+    审计记"删除"：old=被删分数，new=null，new_label=科目名（留痕可追溯）。
+    学生不存在 / 科目不存在 / 该科本来就没有成绩 → 404。"""
+    conn = db.get_conn()
+    stu = conn.execute(
+        "SELECT id FROM students WHERE name = %s AND is_deleted = 0", (name,)
+    ).fetchone()
+    if stu is None:
+        return jsonify({"error": f"学生 {name} 不存在"}), 404
+    subj = conn.execute(
+        "SELECT name FROM subjects WHERE id = %s", (subject_id,)
+    ).fetchone()
+    if subj is None:
+        return jsonify({"error": "科目不存在"}), 404
+    prev = conn.execute(
+        "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
+        (stu[0], subject_id),
+    ).fetchone()
+    if prev is None:
+        return jsonify({"error": f"{name} 没有 {subj[0]} 成绩，无需删除"}), 404
+    try:
+        db.record_history(conn, name, "删除", prev[0], None, get_operator(),
+                          new_label=subj[0])
+        conn.execute(
+            "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
+            (stu[0], subject_id),
+        )
+        conn.commit()
+    except psycopg2.Error:
+        conn.rollback()
+        return jsonify({"error": "删除失败，已回滚"}), 500
+    return jsonify({"message": f"{name} 的 {subj[0]} 成绩已删除"})
+
+
 @app.route("/api/history/<name>")
 def api_history(name):
     """查询某学生的成绩/班级变更历史（审计表），按时间倒序。
