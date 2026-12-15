@@ -30,13 +30,19 @@ function mountProfile(props = {}) {
 }
 
 describe('StudentProfile 档案弹窗', () => {
-    it('头部概要渲染列表行聚合数据（班级/门数/平均分/状态）', () => {
+    it('头部概要：门数/平均分从各科成绩算全貌（班级来自列表数据）', () => {
         const wrapper = mountProfile()
         const summary = wrapper.find('.summary')
         expect(summary.text()).toContain('三班')
-        expect(summary.text()).toContain('门数：2')
-        expect(summary.text()).toContain('平均分：75.0')
+        expect(summary.text()).toContain('门数：2 门有成绩')   // scores.length，不是列表行的 count
+        expect(summary.text()).toContain('平均分：85.0')       // (80+90)/2，与下方成绩表一致
         expect(summary.find('.badge').classes()).toContain('pass')
+    })
+
+    it('无成绩时：门数 0、平均分暂无', () => {
+        const wrapper = mountProfile({ scores: [] })
+        expect(wrapper.find('.summary').text()).toContain('门数：0 门有成绩')
+        expect(wrapper.find('.summary').text()).toContain('平均分：暂无')
     })
 
     it('各科成绩表逐行渲染', () => {

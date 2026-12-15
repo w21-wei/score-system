@@ -6,11 +6,12 @@
         <div class="profile-card">
             <h2>👤 {{ student.name }} 的档案</h2>
 
-            <!-- 头部概要：直接用列表行的聚合数据，不发请求 -->
+            <!-- 头部概要：门数/平均分从"全部科目"的成绩列表算全貌（scores 接口不受列表筛选影响），
+                 避免在科目筛选下点开档案时，卡片显示的是单科数据 -->
             <div class="summary">
                 <span>班级：{{ student.className || '未分班' }}</span>
-                <span>门数：{{ student.count }}</span>
-                <span>平均分：{{ student.avg === null ? '暂无' : student.avg.toFixed(1) }}</span>
+                <span>门数：{{ subjectCount }} 门有成绩</span>
+                <span>平均分：{{ allAvg === null ? '暂无' : allAvg.toFixed(1) }}</span>
                 <span class="badge" :class="student.status">{{ student.statusText }}</span>
             </div>
 
@@ -51,6 +52,18 @@ export default {
         records: { type: Array, default: () => [] },  // 变更历史（HistoryPanel 的 records）
     },
     emits: ['close'],
+    computed: {
+        // 门数 = 有成绩的科目条数（scores 是"全部科目"的明细，与列表筛选无关）
+        subjectCount() {
+            return this.scores.length;
+        },
+        // 全科平均分：直接由明细算，保证卡片与下方成绩表永远一致
+        allAvg() {
+            if (this.scores.length === 0) return null;
+            const sum = this.scores.reduce((acc, s) => acc + Number(s.score), 0);
+            return sum / this.scores.length;
+        },
+    },
 };
 </script>
 

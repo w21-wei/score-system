@@ -7,8 +7,8 @@
             <tr>
                 <th>姓名</th>
                 <th>班级</th>
-                <!-- 按科目筛选时列头带科目名：让"平均分是哪科的一眼可辨" -->
-                <th>{{ currentSubject ? `${currentSubject}·门数` : '门数' }}</th>
+                <!-- 按科目筛选时列头带科目名：让"平均分是哪科的一眼可辨"。
+                     门数列已移除（聚合数字在列表里没有意义，看门数去学生档案卡片）。 -->
                 <th>{{ currentSubject ? `${currentSubject}·平均分` : '平均分' }}</th>
                 <th>状态</th>
                 <th>操作</th>
@@ -21,7 +21,6 @@
                     <a href="javascript:void(0)" class="name-link" @click="$emit('profile', s.name)">{{ s.name }}</a>
                 </td>
                 <td>{{ s.className || '未分班' }}</td>
-                <td>{{ s.count }}</td>
                 <!-- 平均分格双态：正在编辑的行显示输入框 + 科目下拉 -->
                 <td>
                     <template v-if="editingName === s.name">
