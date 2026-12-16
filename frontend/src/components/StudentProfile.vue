@@ -1,35 +1,94 @@
-<!-- 学生详情档案弹窗：头部概要（来自列表行数据） + 各科成绩表 + 内嵌历史面板。
-     纯展示组件：所有数据由父组件 App 通过 props 传入（App 负责并行 fetch）。
-     close 事件交回父组件关弹窗。 -->
+<!-- 学生卡片 = 操作中枢（页内小窗口）：查看 + 改分/删单科/加成绩/转班/删学生/历史。
+     数据由父组件 App 通过 props 传入；卡片自己发操作请求，
+     成功后 emit("changed") 让 App 重拉列表 + 重喂卡片数据。
+     所有删除类操作都是两段式确认（第一点只变文案，第二点才发请求）。 -->
 <template>
     <div class="profile-mask" @click.self="$emit('close')">
         <div class="profile-card">
             <h2>👤 {{ student.name }} 的档案</h2>
 
-            <!-- 头部概要：直接用列表行的聚合数据，不发请求 -->
+            <!-- 头部概要：门数/平均分从"全部科目"的成绩列表算全貌 -->
             <div class="summary">
-                <span>班级：{{ student.className || '未分班' }}</span>
-                <span>门数：{{ student.count }}</span>
-                <span>平均分：{{ student.avg === null ? '暂无' : student.avg.toFixed(1) }}</span>
+                <span>班级：
+                    <!-- 转班模式：班级行变下拉 -->
+                    <template v-if="transferring">
+                        <select v-model="transferClassId" class="inline-select">
+                            <option :value="0">未分班</option>
+                            <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
+                        </select>
+                        <button class="ok-btn" @click="saveTransfer">确认</button>
+                        <button class="cancel-btn" @click="cancelTransfer">取消</button>
+                    </template>
+                    <template v-else>
+                        {{ student.className || '未分班' }}
+                        <button class="mini-btn" @click="startTransfer">转班</button>
+                    </template>
+                </span>
+                <span>门数：{{ subjectCount }} 门有成绩</span>
+                <span>平均分：{{ allAvg === null ? '暂无' : allAvg.toFixed(1) }}</span>
                 <span class="badge" :class="student.status">{{ student.statusText }}</span>
             </div>
 
-            <!-- 各科成绩 -->
+            <p v-if="error" class="err">{{ error }}</p>
+
+            <!-- 各科成绩：每行 改/删（两段式确认） -->
             <h3>📚 各科成绩</h3>
             <p v-if="scores.length === 0">暂无成绩记录</p>
             <table v-else class="score-table">
                 <thead>
-                    <tr><th>科目</th><th>分数</th></tr>
+                    <tr><th>科目</th><th>分数</th><th>操作</th></tr>
                 </thead>
                 <tbody>
                     <tr v-for="sc in scores" :key="sc.subject_id">
                         <td>{{ sc.subject }}</td>
-                        <td>{{ sc.score }}</td>
+                        <td>
+                            <input
+                                v-if="editingId === sc.subject_id"
+                                v-model="editVal"
+                                class="edit-input"
+                                @keyup.enter="saveEdit(sc)"
+                            >
+                            <span v-else>{{ sc.score }}</span>
+                        </td>
+                        <td>
+                            <template v-if="editingId === sc.subject_id">
+                                <button class="ok-btn" @click="saveEdit(sc)">保存</button>
+                                <button class="cancel-btn" @click="cancelEdit">取消</button>
+                            </template>
+                            <template v-else-if="confirmDelId === sc.subject_id">
+                                <button class="danger-btn" @click="doDeleteScore(sc)">确认删除？</button>
+                                <button class="cancel-btn" @click="confirmDelId = null">取消</button>
+                            </template>
+                            <template v-else>
+                                <button class="mini-btn" @click="startEdit(sc)">改</button>
+                                <button class="mini-btn del-text" @click="confirmDelId = sc.subject_id">删</button>
+                            </template>
+                        </td>
                     </tr>
                 </tbody>
             </table>
 
-            <!-- 变更历史：复用 HistoryPanel（含折线图），它的 close 也关整个档案 -->
+            <!-- 加成绩：科目下拉只列该生还没分的科目 -->
+            <div class="add-row">
+                <select v-model="addSubjectId" class="inline-select">
+                    <option value="" disabled>选择科目</option>
+                    <option v-for="s in addableSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                </select>
+                <input v-model.trim="addVal" class="edit-input" placeholder="0~100" @keyup.enter="addScore">
+                <button :disabled="!addSubjectId || addVal === ''" @click="addScore">加成绩</button>
+            </div>
+
+            <!-- 删学生：两段式确认，进回收站（可恢复） -->
+            <div class="del-student-row">
+                <template v-if="confirmDelStudent">
+                    <span class="danger-text">把 {{ student.name }} 移入回收站？</span>
+                    <button class="danger-btn" @click="doDeleteStudent">确认移入</button>
+                    <button class="cancel-btn" @click="confirmDelStudent = false">取消</button>
+                </template>
+                <button v-else class="del-text mini-btn" @click="confirmDelStudent = true">🗑 删除此学生</button>
+            </div>
+
+            <!-- 变更历史：复用 HistoryPanel（含折线图），它的 close 也关整个卡片 -->
             <HistoryPanel
                 :name="student.name"
                 :records="records"
@@ -46,11 +105,152 @@ export default {
     name: "StudentProfile",
     components: { HistoryPanel },
     props: {
-        student: { type: Object, required: true },  // 列表行对象（name/className/count/avg/status/statusText）
-        scores: { type: Array, default: () => [] },   // 各科成绩 [{subject_id, subject, score}]
+        student: { type: Object, required: true },  // 列表行对象（name/className/status/statusText）
+        scores: { type: Array, default: () => [] },   // 全部科目成绩 [{subject_id, subject, score}]
         records: { type: Array, default: () => [] },  // 变更历史（HistoryPanel 的 records）
+        classes: { type: Array, default: () => [] },  // 转班下拉选项
+        subjects: { type: Array, default: () => [] }, // 加成绩下拉的全部科目
     },
-    emits: ['close'],
+    emits: ['close', 'changed'],
+    data() {
+        return {
+            editingId: null,   // 正在改哪科（subject_id）
+            editVal: "",       // 编辑框里的新分数
+            confirmDelId: null,      // 两段式：待确认删除的科目
+            addSubjectId: "",  // 加成绩选的科目
+            addVal: "",        // 加成绩输入的分数
+            transferring: false,   // 转班模式
+            transferClassId: 0,    // 转班目标（0=未分班）
+            confirmDelStudent: false, // 两段式：删学生确认
+            error: "",
+        };
+    },
+    computed: {
+        // 门数 = 有成绩的科目条数（scores 是"全部科目"的明细，与列表筛选无关）
+        subjectCount() {
+            return this.scores.length;
+        },
+        // 全科平均分：直接由明细算，保证卡片与成绩表永远一致
+        allAvg() {
+            if (this.scores.length === 0) return null;
+            const sum = this.scores.reduce((acc, s) => acc + Number(s.score), 0);
+            return sum / this.scores.length;
+        },
+        // 还没有成绩的科目（加成绩下拉只列这些）
+        addableSubjects() {
+            const has = new Set(this.scores.map(s => s.subject_id));
+            return this.subjects.filter(s => !has.has(s.id));
+        },
+    },
+    methods: {
+        ok(result) {
+            this.error = "";
+            this.$emit("changed");  // App 重拉列表 + 重喂卡片数据
+            return result;
+        },
+        // ---- 改分 ----
+        startEdit(sc) {
+            this.editingId = sc.subject_id;
+            this.editVal = String(sc.score);
+            this.confirmDelId = null;
+        },
+        cancelEdit() {
+            this.editingId = null;
+            this.editVal = "";
+        },
+        async saveEdit(sc) {
+            const score = parseFloat(this.editVal);
+            if (isNaN(score) || score < 0 || score > 100) {
+                this.error = "请输入 0~100 的数字成绩";
+                return;
+            }
+            const res = await fetch(`/api/scores/${encodeURIComponent(this.student.name)}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ score: score, subject_id: sc.subject_id }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                this.error = data.error || "修改失败";
+                return;
+            }
+            this.cancelEdit();
+            this.ok();
+        },
+        // ---- 删单科（两段式） ----
+        async doDeleteScore(sc) {
+            this.confirmDelId = null;
+            const res = await fetch(
+                `/api/scores/${encodeURIComponent(this.student.name)}/${sc.subject_id}`,
+                { method: "DELETE" }
+            );
+            const data = await res.json();
+            if (!res.ok) {
+                this.error = data.error || "删除失败";
+                return;
+            }
+            this.ok();
+        },
+        // ---- 加成绩 ----
+        async addScore() {
+            const score = parseFloat(this.addVal);
+            if (!this.addSubjectId || isNaN(score) || score < 0 || score > 100) {
+                this.error = "请选择科目并输入 0~100 的数字成绩";
+                return;
+            }
+            const res = await fetch("/api/scores", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: this.student.name, score: score, subject_id: Number(this.addSubjectId) }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                this.error = data.error || "添加失败";
+                return;
+            }
+            this.addSubjectId = "";
+            this.addVal = "";
+            this.ok();
+        },
+        // ---- 转班 ----
+        startTransfer() {
+            this.transferring = true;
+            // 预选当前班：从卡片班级文本找不到 id，用 0 兜底（未分班），用户自己选
+            this.transferClassId = this.student.classId || 0;
+        },
+        cancelTransfer() {
+            this.transferring = false;
+            this.transferClassId = 0;
+        },
+        async saveTransfer() {
+            const res = await fetch(`/api/students/${encodeURIComponent(this.student.name)}/class`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ class_id: Number(this.transferClassId) }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                this.error = data.error || "转班失败";
+                return;
+            }
+            this.cancelTransfer();
+            this.ok();
+        },
+        // ---- 删学生（两段式，进回收站） ----
+        async doDeleteStudent() {
+            this.confirmDelStudent = false;
+            const res = await fetch(`/api/students/${encodeURIComponent(this.student.name)}`, {
+                method: "DELETE",
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                this.error = data.error || "删除失败";
+                return;
+            }
+            this.$emit("changed");
+            this.$emit("close");  // 人已进回收站，卡片关闭
+        },
+    },
 };
 </script>
 
@@ -66,7 +266,7 @@ export default {
     background: #ffffff;
     border-radius: 10px;
     padding: 20px 28px;
-    max-width: 640px;
+    max-width: 680px;
     width: 92%;
     max-height: 86vh;
     overflow-y: auto;
@@ -82,6 +282,7 @@ export default {
     background: #f4f8fb;
     border-radius: 6px;
     font-size: 14px;
+    align-items: center;
 }
 
 .score-table { border-collapse: collapse; width: 100%; }
@@ -92,4 +293,35 @@ export default {
     text-align: center;
 }
 .score-table th { background: #eaf4fd; }
+
+.add-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.del-student-row { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #e1e8ed; }
+.danger-text { color: #c0392b; margin-right: 8px; }
+
+.mini-btn {
+    background: none; border: none; color: #3498db;
+    cursor: pointer; font-size: 13px; margin-right: 6px;
+}
+.mini-btn:hover { text-decoration: underline; }
+.del-text { color: #c0392b; }
+.ok-btn {
+    background: #27ae60; border: none; color: #fff;
+    border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 13px;
+}
+.cancel-btn {
+    background: #ecf0f1; border: none; color: #7f8c8d;
+    border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 13px; margin-left: 6px;
+}
+.danger-btn {
+    background: #c0392b; border: none; color: #fff;
+    border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 13px;
+}
+.inline-select {
+    padding: 3px 6px; border: 1px solid #3498db; border-radius: 4px;
+}
+.edit-input {
+    width: 64px; padding: 4px 6px;
+    border: 1px solid #3498db; border-radius: 4px; outline: none;
+}
+.err { color: #c0392b; }
 </style>

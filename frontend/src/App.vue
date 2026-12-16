@@ -59,13 +59,7 @@
 
                     <StudentList
                         :students="students"
-                        :classes="classes"
-                        :subjects="subjects"
                         :current-subject="currentSubjectName"
-                        @remove="handleRemove"
-                        @update="handleUpdate"
-                        @history="showHistory"
-                        @transfer="handleTransfer"
                         @profile="handleProfile"
                     />
 
@@ -111,21 +105,17 @@
                 </section>
             </template>
 
-            <!-- 历史弹窗：浮层，不属于任何板块 -->
-            <HistoryPanel
-                v-if="historyFor"
-                :name="historyFor"
-                :records="historyList"
-                @close="historyFor = null"
-            />
-
-            <!-- 学生详情档案弹窗：浮层，不属于任何板块 -->
+            <!-- 学生卡片（操作中枢）：浮层，不属于任何板块。
+                 changed = 卡片里做过增删改 → 重拉列表 + 重喂卡片数据 -->
             <StudentProfile
                 v-if="profileName"
                 :student="profileStudent"
                 :scores="profileScores"
                 :records="profileHistory"
+                :classes="classes"
+                :subjects="subjects"
                 @close="profileName = null"
+                @changed="onProfileChanged"
             />
         </main>
     </div>
@@ -135,7 +125,6 @@
 import AddForm from './components/AddForm.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
-import HistoryPanel from './components/HistoryPanel.vue'
 import StudentProfile from './components/StudentProfile.vue'
 import ChartPanel from './components/ChartPanel.vue'
 import ImportPanel from './components/ImportPanel.vue'
@@ -143,7 +132,7 @@ import ClassManager from './components/ClassManager.vue'
 import SubjectManager from './components/SubjectManager.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, HistoryPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager },
+    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager },
 
     data() {
         return {
@@ -166,13 +155,11 @@ export default {
             ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
-            historyFor: null,
-            // 学生详情档案弹窗（App 负责并行拉取成绩+历史，组件只管展示）
+            // 学生卡片（操作中枢）：App 负责并行拉取成绩+历史并喂给卡片
             profileName: null,
-            profileStudent: null,   // 列表行对象（头部概要直接用它，不发请求）
+            profileStudent: null,   // 列表行对象
             profileScores: [],      // 各科成绩
             profileHistory: [],     // 变更历史
-            historyList: [],
             page: 1,          // 当前页码
             perPage: 5,       // 每页条数
             total: 0,         // 总人数（信封提供）
@@ -316,35 +303,16 @@ export default {
             this.refresh();
         },
 
-        // 转班：PUT /api/students/<name>/class，成功后刷新列表和统计
-        async handleTransfer({ name, class_id }) {
-            // 乐观更新：先在本地把转班结果摆出来（慢网络下界面即时响应），
-            // 后台 PUT + refresh 静默跟进，服务器返回后数据自然对齐
-            const stu = this.students.find(s => s.name === name);
-            if (stu) {
-                const target = this.classes.find(c => c.id === class_id);
-                stu.classId = class_id === 0 ? null : class_id;
-                stu.className = class_id === 0 ? null : (target ? target.name : stu.className);
-            }
-            const res = await fetch(`/api/students/${encodeURIComponent(name)}/class`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ class_id }),
-            });
-            const result = await res.json();
-            this.message = result.message || result.error;
-            if (res.ok) await this.refresh();
-        },
-
-        async showHistory(name) {
-            const res = await fetch(`/api/history/${encodeURIComponent(name)}`);
-            this.historyList = await res.json();
-            this.historyFor = name;
+        // 卡片里做过任何增删改 → 重拉卡片数据（成绩+历史）+ 主页列表
+        async onProfileChanged() {
+            if (!this.profileName) return;
+            await this.handleProfile(this.profileName);
+            await this.refresh();
         },
 
         async handleProfile(name) {
-            // 头部概要直接复用列表行数据（不重复发请求）
-            this.profileStudent = this.students.find(s => s.name === name) || { name: name, count: 0, avg: null, status: 'none', statusText: '暂无成绩' };
+            // 卡片头部概要用列表行数据（班级/状态），门数/平均分由卡片按全部科目明细现算
+            this.profileStudent = this.students.find(s => s.name === name) || { name: name, status: 'none', statusText: '暂无成绩' };
             this.profileScores = [];
             this.profileHistory = [];
             this.profileName = name;
@@ -355,48 +323,6 @@ export default {
             ]);
             if (scoresRes.ok) this.profileScores = await scoresRes.json();
             if (historyRes.ok) this.profileHistory = await historyRes.json();
-        },
-
-        async handleRemove(name) {
-            if (!confirm(`确定将 ${name} 移入回收站吗？`)) return;
-            const res = await fetch(`/api/students/${encodeURIComponent(name)}`, {
-                method: "DELETE",
-            });
-            const result = await res.json();
-            this.message = result.message || result.error;
-            if (res.ok) await this.refresh();
-        },
-
-        async handleUpdate({ name, score, subject_id }) {
-            if (subject_id) {
-                // 改具体科目：本地无法准确算"门数/平均分"（别的科目成绩还在），
-                // 不做假装计算，直接调接口，refreshing 指示器兜底
-                const res = await fetch(`/api/scores/${encodeURIComponent(name)}`, {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ score: score, subject_id: subject_id }),
-                });
-                const result = await res.json();
-                this.message = result.message || result.error;
-                if (res.ok) await this.refresh();
-                return;
-            }
-            // 改"综合"（老场景）：乐观更新——改分是"删旧成绩插一条新成绩"（服务端逻辑），本地同步模拟
-            const stu = this.students.find(s => s.name === name);
-            if (stu) {
-                stu.count = 1;
-                stu.avg = score;
-                stu.status = score >= 60 ? "pass" : "fail";
-                stu.statusText = score >= 60 ? "及格" : "不及格";
-            }
-            const res = await fetch(`/api/scores/${encodeURIComponent(name)}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ score: score }),
-            });
-            const result = await res.json();
-            this.message = result.message || result.error;
-            if (res.ok) await this.refresh();
         },
 
         async handleRestore(name) {
