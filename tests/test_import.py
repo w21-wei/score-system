@@ -129,7 +129,7 @@ def test_import_rejects_non_xlsx(client):
 
 def test_import_rejects_oversized_file(client, monkeypatch):
     # 不真造 2MB 文件：把上限常量临时改小，验证"超限拒绝"这条分支
-    monkeypatch.setattr(server, "MAX_IMPORT_SIZE", 10)
+    monkeypatch.setattr("blueprints.transfer.MAX_IMPORT_SIZE", 10)
     res = upload(client, make_xlsx([("甲", 60)]))
     assert res.status_code == 400
 

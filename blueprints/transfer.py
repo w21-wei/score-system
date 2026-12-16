@@ -1,0 +1,262 @@
+# -*- coding: utf-8 -*-
+"""进出蓝图：Excel 导出 + xlsx 批量导入（含列定位/建班/建科小助手）。"""
+import io
+from datetime import datetime
+
+import psycopg2
+from flask import Blueprint, jsonify, request, send_file
+from openpyxl import Workbook, load_workbook
+
+import db
+from helpers import get_operator, query_students
+
+bp = Blueprint("transfer", __name__)
+
+# Excel 批量导入的文件大小上限（2MB）。做成常量：测试用 monkeypatch 改小来验证超限分支
+MAX_IMPORT_SIZE = 2 * 1024 * 1024
+
+
+@bp.route("/api/export")
+def api_export():
+    """导出 Excel：内存生成 .xlsx（两个工作表），以附件形式发给浏览器下载。
+    xlsx 本质是 zip 包 —— 合法文件的前两个字节是 PK。"""
+    students, _total = query_students(per_page=10 ** 9)
+
+    conn = db.get_conn()
+    hist = conn.execute("""
+        SELECT student_name, action, old_value, new_value, changed_at
+        FROM score_history ORDER BY id DESC
+    """).fetchall()
+
+    wb = Workbook()
+    ws1 = wb.active
+    ws1.title = "学生成绩"
+    ws1.append(["姓名", "班级", "门数", "平均分", "状态"])
+    for s in students:
+        # 列序与网页列表一致；未分班班级列留空（空 = 导入时"未指定"，不会误建班）
+        ws1.append([s["name"], s["className"] or "", s["count"], s["avg"], s["statusText"]])
+
+    ws2 = wb.create_sheet("变更历史")
+    ws2.append(["姓名", "动作", "旧值", "新值", "时间"])
+    for name, action, old, new, changed_at in hist:
+        ws2.append([name, action, old, new, changed_at])
+
+    # 第三个工作表：成绩明细（一行一条成绩记录）。它本身就是可导回的模板——
+    # 用"批量导入"导回时按（学生，科目）覆盖，改完分数直接导回即可
+    ws3 = wb.create_sheet("成绩明细")
+    ws3.append(["姓名", "科目", "分数"])
+    detail = conn.execute("""
+        SELECT s.name, sub.name, sc.score
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id
+        LEFT JOIN subjects sub ON sub.id = sc.subject_id
+        ORDER BY s.name, sub.id
+    """).fetchall()
+    for d_name, d_subject, d_score in detail:
+        ws3.append([d_name, d_subject or "综合", d_score])
+
+    # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    fname = f"成绩导出-{datetime.now().strftime('%Y%m%d-%H%M')}.xlsx"
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=fname,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+
+@bp.route("/api/import", methods=["POST"])
+def api_import():
+    """Excel 批量导入成绩（契约见 REQUIREMENTS.md）。
+    请求：multipart/form-data，字段 file（.xlsx，≤2MB）
+    策略：逐行容错（合法行入库、非法行进 failed 报告）；同名学生覆盖更新。
+    返回：200 {total, inserted, updated, failed:[{row,name,reason}]} / 400 文件不合法"""
+    f = request.files.get("file")
+    if f is None:
+        return jsonify({"error": "缺少文件字段 file"}), 400
+    if not (f.filename or "").lower().endswith(".xlsx"):
+        return jsonify({"error": "仅支持 .xlsx 文件"}), 400
+    blob = f.read()
+    if len(blob) > MAX_IMPORT_SIZE:
+        return jsonify({"error": "文件超过 2MB 上限"}), 400
+
+    try:
+        wb = load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
+    except Exception:
+        return jsonify({"error": "无法解析的 xlsx 文件"}), 400
+    all_rows = list(wb.active.iter_rows(values_only=True))
+    wb.close()
+    if not all_rows:
+        return jsonify({"total": 0, "inserted": 0, "updated": 0,
+                        "classesCreated": 0, "failed": []})
+
+    # 按表头名匹配列（不认位置）：既支持导入模板（姓名/分数/班级），
+    # 也直接认得导出文件的格式（姓名/门数/平均分/状态/班级，取平均分作成绩）。
+    # 表头缺姓名或分数列时回退老位置（0/1/2），兼容最老的模板。
+    header = all_rows[0]
+    rows = all_rows[1:]
+    hmap = {str(h).strip(): i for i, h in enumerate(header) if h is not None}
+
+    def col_of(*names):
+        for n in names:
+            if n in hmap:
+                return hmap[n]
+        return None
+
+    name_i = col_of("姓名", "名字")
+    score_i = col_of("分数", "平均分")
+    class_i = col_of("班级")
+    subject_i = col_of("科目")
+    if name_i is None or score_i is None:
+        name_i, score_i, class_i, subject_i = 0, 1, 2, None
+
+    conn = db.get_conn()
+    inserted = updated = 0
+    classes_created = 0
+    subjects_created = 0
+    class_cache = {}  # 班名 → id 的本次导入内缓存：同名班只查/建一次
+    subject_cache = {}
+
+    default_subject = conn.execute(
+        "SELECT id, name FROM subjects WHERE name = '综合'"
+    ).fetchone()
+    default_subject_id = default_subject[0] if default_subject else None
+
+    def get_or_create_class(cname):
+        """班名 → 班级 id。库里没有就自动建（本次导入内同班只建一次）。"""
+        nonlocal classes_created
+        if cname in class_cache:
+            return class_cache[cname]
+        row = conn.execute(
+            "SELECT id FROM classes WHERE name = %s", (cname,)
+        ).fetchone()
+        if row is None:
+            conn.execute("INSERT INTO classes (name) VALUES (%s)", (cname,))
+            row = conn.execute(
+                "SELECT id FROM classes WHERE name = %s", (cname,)
+            ).fetchone()
+            classes_created += 1
+        class_cache[cname] = row[0]
+        return row[0]
+
+    def resolve_subject(sname):
+        """科目名 → (id, name)。空名 = 默认"综合"；不存在自动建（对称于自动建班）。"""
+        nonlocal subjects_created
+        if not sname:
+            return default_subject_id, "综合"
+        if sname in subject_cache:
+            return subject_cache[sname]
+        row = conn.execute(
+            "SELECT id, name FROM subjects WHERE name = %s", (sname,)
+        ).fetchone()
+        if row is None:
+            conn.execute("INSERT INTO subjects (name) VALUES (%s)", (sname,))
+            row = conn.execute(
+                "SELECT id, name FROM subjects WHERE name = %s", (sname,)
+            ).fetchone()
+            subjects_created += 1
+        subject_cache[sname] = row
+        return row[0], row[1]
+
+    failed = []
+
+    for row_no, r in enumerate(rows, start=2):  # 行号按 xlsx 真实行号：首条数据是第 2 行
+        # 空行（两个格子都空）静默跳过：Excel 拖动常带出尾部空行，不算错误
+        if r is None or (r[0] is None and len(r) < 2) or all(c is None for c in r):
+            continue
+        name = str(r[name_i]).strip() if len(r) > name_i and r[name_i] is not None else ""
+        raw_score = r[score_i] if len(r) > score_i else None
+        # 可选班级列：空单元格/缺列 = 未指定（新学生未分班，老学生保留原班）
+        raw_class = r[class_i] if class_i is not None and len(r) > class_i else None
+        excel_class = str(raw_class).strip()[:30] if raw_class is not None else ""
+        excel_class = excel_class or None
+        # 可选科目列：空 = 综合科；不存在的科目自动创建
+        raw_subject = r[subject_i] if subject_i is not None and len(r) > subject_i else None
+        excel_subject = str(raw_subject).strip()[:30] if raw_subject is not None else ""
+        excel_subject = excel_subject or None
+
+        if not name:
+            failed.append({"row": row_no, "name": "", "reason": "姓名为空"})
+            continue
+        try:
+            score = float(raw_score)
+        except (TypeError, ValueError):
+            failed.append({"row": row_no, "name": name, "reason": "分数不是数字"})
+            continue
+        if not (0 <= score <= 100):
+            failed.append({"row": row_no, "name": name, "reason": "分数超出 0~100"})
+            continue
+
+        try:
+            existing = conn.execute("""
+                SELECT s.id, s.class_id, c.name
+                FROM students s LEFT JOIN classes c ON c.id = s.class_id
+                WHERE s.name = %s AND s.is_deleted = 0
+            """, (name,)).fetchone()
+            if existing:
+                sid, cur_class_id, cur_class_name = existing
+                # 班级覆盖 + 转班审计：Excel 给了班且和当前不同 → 更新并留痕
+                new_class_id = cur_class_id
+                if excel_class and excel_class != cur_class_name:
+                    new_class_id = get_or_create_class(excel_class)
+                    db.record_history(
+                        conn, name, "转班", None, None, get_operator(),
+                        old_label=cur_class_name or "未分班",
+                        new_label=excel_class,
+                    )
+                    conn.execute(
+                        "UPDATE students SET class_id = %s WHERE id = %s",
+                        (new_class_id, sid),
+                    )
+                # 按（学生，科目）覆盖成绩：只动这一科，其他科目原封不动
+                subj_id, subj_name = resolve_subject(excel_subject)
+                prev = conn.execute(
+                    "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
+                    (sid, subj_id),
+                ).fetchone()
+                old_score = prev[0] if prev else None
+                db.record_history(conn, name, "导入", old_score, score, get_operator(),
+                                  new_label=subj_name)
+                conn.execute(
+                    "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
+                    (sid, subj_id),
+                )
+                conn.execute(
+                    "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+                    (sid, score, subj_id),
+                )
+                updated += 1
+            else:
+                new_class_id = get_or_create_class(excel_class) if excel_class else None
+                conn.execute(
+                    "INSERT INTO students (name, class_id) VALUES (%s, %s)",
+                    (name, new_class_id),
+                )
+                new_id = conn.execute(
+                    "SELECT id FROM students WHERE name = %s", (name,)
+                ).fetchone()[0]
+                subj_id, subj_name = resolve_subject(excel_subject)
+                conn.execute(
+                    "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+                    (new_id, score, subj_id),
+                )
+                db.record_history(conn, name, "录入", None, score, get_operator(),
+                                  new_label=subj_name)
+                inserted += 1
+            conn.commit()  # 每行落账：前面的行不受后面失败的影响
+        except psycopg2.Error:
+            conn.rollback()
+            failed.append(
+                {"row": row_no, "name": name, "reason": "数据库写入失败"}
+            )
+
+    return jsonify(
+        {"total": len(rows), "inserted": inserted, "updated": updated,
+         "classesCreated": classes_created, "subjectsCreated": subjects_created,
+         "failed": failed}
+    )
