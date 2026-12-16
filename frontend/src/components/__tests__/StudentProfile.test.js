@@ -144,6 +144,68 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(wrapper.vm.addVal).toBe('')                       // 表单复位
     })
 
+    // ---- 卡片内一键加新科目 ----
+    it('点"＋新科目"切换到名字输入框，"←选已有"切回下拉', async () => {
+        const wrapper = mountCard()
+        expect(wrapper.find('.add-row select').exists()).toBe(true)
+
+        await wrapper.findAll('button').find(b => b.text() === '＋新科目').trigger('click')
+        expect(wrapper.find('.add-row select').exists()).toBe(false)
+        expect(wrapper.find('.new-name-input').exists()).toBe(true)
+
+        await wrapper.findAll('button').find(b => b.text() === '←选已有').trigger('click')
+        expect(wrapper.find('.add-row select').exists()).toBe(true)
+        expect(wrapper.find('.new-name-input').exists()).toBe(false)
+    })
+
+    it('new 模式两连发：先 POST /api/subjects 建科目，再 POST /api/scores 带返回的 id', async () => {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url === '/api/subjects' && opts.method === 'POST')
+                return jsonResp({ message: '已创建科目：化学', id: 9 })
+            return jsonResp({ message: 'ok' })
+        })
+        const wrapper = mountCard()
+        await wrapper.findAll('button').find(b => b.text() === '＋新科目').trigger('click')
+        await wrapper.find('.new-name-input').setValue('化学')
+        await wrapper.findAll('.add-row input')[1].setValue('88')   // 分数框（第 2 个 input）
+        await wrapper.findAll('button').find(b => b.text() === '加成绩').trigger('click')
+        await flushPromises()
+
+        expect(global.fetch.mock.calls.length).toBe(2)
+        const [u1, o1] = global.fetch.mock.calls[0]
+        expect(u1).toBe('/api/subjects')
+        expect(o1.method).toBe('POST')
+        expect(JSON.parse(o1.body)).toEqual({ name: '化学' })
+        const [u2, o2] = global.fetch.mock.calls[1]
+        expect(u2).toBe('/api/scores')
+        expect(o2.method).toBe('POST')
+        expect(JSON.parse(o2.body)).toEqual({ name: '张三', score: 88, subject_id: 9 })
+        expect(wrapper.emitted('changed')).toBeTruthy()
+        expect(wrapper.vm.addMode).toBe('pick')   // 完成后自动切回下拉模式
+    })
+
+    it('重名 409：查科目清单复用已有 id，照常加成绩', async () => {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url === '/api/subjects' && opts.method === 'POST')
+                return { ok: false, status: 409, json: async () => ({ error: '科目 物理 已存在' }) }
+            if (url === '/api/subjects')            // GET 清单（复用路径）
+                return jsonResp([{ id: 1, name: '综合' }, { id: 3, name: '物理' }])
+            return jsonResp({ message: 'ok' })
+        })
+        const wrapper = mountCard()
+        await wrapper.findAll('button').find(b => b.text() === '＋新科目').trigger('click')
+        await wrapper.find('.new-name-input').setValue('物理')
+        await wrapper.findAll('.add-row input')[1].setValue('77')
+        await wrapper.findAll('button').find(b => b.text() === '加成绩').trigger('click')
+        await flushPromises()
+
+        expect(global.fetch.mock.calls.length).toBe(3)   // 建(409) + 查清单 + 加成绩
+        const [u3, o3] = global.fetch.mock.calls[2]
+        expect(u3).toBe('/api/scores')
+        expect(JSON.parse(o3.body)).toEqual({ name: '张三', score: 77, subject_id: 3 })
+        expect(wrapper.emitted('changed')).toBeTruthy()
+    })
+
     // ---- 转班 ----
     it('转班：概要里点转班出下拉，选四班确认后发 PUT，发 changed', async () => {
         const wrapper = mountCard()

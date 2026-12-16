@@ -68,14 +68,25 @@
                 </tbody>
             </table>
 
-            <!-- 加成绩：科目下拉只列该生还没分的科目 -->
+            <!-- 加成绩：科目下拉只列该生还没分的科目；"＋新科目"切成
+                 名字输入框，提交时两连发：先建科目（重名复用），再加成绩 -->
             <div class="add-row">
-                <select v-model="addSubjectId" class="inline-select">
+                <select v-if="addMode === 'pick'" v-model="addSubjectId" class="inline-select">
                     <option value="" disabled>选择科目</option>
                     <option v-for="s in addableSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
                 </select>
+                <input
+                    v-else
+                    v-model.trim="addNewName"
+                    class="edit-input new-name-input"
+                    placeholder="新科目名"
+                    @keyup.enter="addScore"
+                >
                 <input v-model.trim="addVal" class="edit-input" placeholder="0~100" @keyup.enter="addScore">
-                <button :disabled="!addSubjectId || addVal === ''" @click="addScore">加成绩</button>
+                <button :disabled="!canAdd" @click="addScore">加成绩</button>
+                <!-- 切换按钮放行尾，保证"加成绩"始终是本行第一个按钮 -->
+                <button v-if="addMode === 'pick'" class="mini-btn" @click="startNewSubject">＋新科目</button>
+                <button v-else class="mini-btn" @click="backToPick">←选已有</button>
             </div>
 
             <!-- 删学生：两段式确认，进回收站（可恢复） -->
@@ -119,6 +130,8 @@ export default {
             confirmDelId: null,      // 两段式：待确认删除的科目
             addSubjectId: "",  // 加成绩选的科目
             addVal: "",        // 加成绩输入的分数
+            addMode: "pick",   // 加成绩模式：pick=下拉选已有科目 / new=现场建新科目
+            addNewName: "",    // new 模式下输入的新科目名
             transferring: false,   // 转班模式
             transferClassId: 0,    // 转班目标（0=未分班）
             confirmDelStudent: false, // 两段式：删学生确认
@@ -140,6 +153,11 @@ export default {
         addableSubjects() {
             const has = new Set(this.scores.map(s => s.subject_id));
             return this.subjects.filter(s => !has.has(s.id));
+        },
+        // 加成绩按钮可点条件：分数必填；pick 模式要选了科目，new 模式要填了名字
+        canAdd() {
+            if (this.addVal === "") return false;
+            return this.addMode === "new" ? this.addNewName !== "" : !!this.addSubjectId;
         },
     },
     methods: {
@@ -194,7 +212,12 @@ export default {
         // ---- 加成绩 ----
         async addScore() {
             const score = parseFloat(this.addVal);
-            if (!this.addSubjectId || isNaN(score) || score < 0 || score > 100) {
+            if (isNaN(score) || score < 0 || score > 100) {
+                this.error = "请选择科目并输入 0~100 的数字成绩";
+                return;
+            }
+            if (this.addMode === "new") return this.addScoreNewSubject(score);
+            if (!this.addSubjectId) {
                 this.error = "请选择科目并输入 0~100 的数字成绩";
                 return;
             }
@@ -211,6 +234,64 @@ export default {
             this.addSubjectId = "";
             this.addVal = "";
             this.ok();
+        },
+        // ---- 加成绩（new 模式）：两连发：建科目 → 加成绩 ----
+        async addScoreNewSubject(score) {
+            if (!this.addNewName) {
+                this.error = "请输入新科目名和 0~100 的数字成绩";
+                return;
+            }
+            // 第一发：建科目。409 = 重名，不算错——查清单复用已有科目的 id
+            const res = await fetch("/api/subjects", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: this.addNewName }),
+            });
+            let subjectId;
+            if (res.ok) {
+                const data = await res.json();
+                subjectId = data.id;
+            } else if (res.status === 409) {
+                const listRes = await fetch("/api/subjects");
+                const list = await listRes.json();
+                const found = (Array.isArray(list) ? list : [])
+                    .find(s => s.name === this.addNewName);
+                if (!found) {
+                    this.error = "科目已存在但没找到，请刷新后重试";
+                    return;
+                }
+                subjectId = found.id;
+            } else {
+                const data = await res.json().catch(() => ({}));
+                this.error = data.error || "新建科目失败";
+                return;
+            }
+            // 第二发：用（新建或复用的）科目 id 加成绩
+            const res2 = await fetch("/api/scores", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: this.student.name, score: score, subject_id: subjectId }),
+            });
+            const data2 = await res2.json();
+            if (!res2.ok) {
+                this.error = data2.error || "添加失败";
+                return;
+            }
+            this.addNewName = "";
+            this.addVal = "";
+            this.addMode = "pick";
+            this.ok();
+        },
+        // ---- 加成绩模式切换 ----
+        startNewSubject() {
+            this.addMode = "new";
+            this.addSubjectId = "";
+            this.error = "";
+        },
+        backToPick() {
+            this.addMode = "pick";
+            this.addNewName = "";
+            this.error = "";
         },
         // ---- 转班 ----
         startTransfer() {
@@ -323,5 +404,6 @@ export default {
     width: 64px; padding: 4px 6px;
     border: 1px solid #3498db; border-radius: 4px; outline: none;
 }
+.new-name-input { width: 96px; }
 .err { color: #c0392b; }
 </style>
