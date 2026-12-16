@@ -1,5 +1,5 @@
 <!-- 子组件：只读列表（主页只负责查看总体信息）。
-     姓名/班级/平均分/状态 + 点姓名打开学生卡片——
+     姓名/班级/平均分/排名/状态 + 点姓名打开学生卡片——
      所有增删改都在卡片里做（见 StudentProfile.vue，契约：学生卡片操作中枢）。 -->
 <template>
     <table>
@@ -9,6 +9,7 @@
                 <th>班级</th>
                 <!-- 按科目筛选时列头带科目名：让"平均分是哪科的一眼可辨" -->
                 <th>{{ currentSubject ? `${currentSubject}·平均分` : '平均分' }}</th>
+                <th>排名</th>
                 <th>状态</th>
             </tr>
         </thead>
@@ -22,6 +23,8 @@
                 <td>
                     <span>{{ s.avg === null ? '暂无' : s.avg.toFixed(1) }}</span>
                 </td>
+                <!-- 排名：ranks 是 App 拉来的 {姓名: 名次} 映射；无成绩的不在映射里 → — -->
+                <td>{{ ranks[s.name] || '—' }}</td>
                 <td><span class="badge" :class="s.status">{{ s.statusText }}</span></td>
             </tr>
         </tbody>
@@ -33,6 +36,7 @@ export default {
     props: {
         students: { type: Array, required: true },
         currentSubject: { type: String, default: '' }, // 当前科目筛选的名字（''=全部科目聚合）
+        ranks: { type: Object, default: () => ({}) },  // {姓名: 名次}（App 从 /api/rank 拉来）
     },
     emits: ['profile'],
 };

@@ -220,6 +220,47 @@ def api_students():
     })
 
 
+@app.route("/api/rank")
+def api_rank():
+    """排名列数据。?subject_id=N 指定科目维度（缺省 = 综合口径：跨科目平均分）。
+    核心 SQL：聚合子查询先把每人压成一行（name + 平均分），再套
+    RANK() OVER (ORDER BY avg DESC) 窗口函数发名次——
+    窗口函数 = 不折叠行、按排序给每行算一个值；RANK 同分并列后跳号（1,1,3）。
+    只返回该口径下有成绩的学生（平均分 NULL 的被外层 WHERE 滤掉）。"""
+    raw_subject = request.args.get("subject_id")
+    if raw_subject:
+        try:
+            subject_id = int(raw_subject)
+        except ValueError:
+            return jsonify({"error": "subject_id 必须是数字"}), 400
+    else:
+        subject_id = None
+
+    join_sql = ""
+    join_params = []
+    if subject_id is not None:
+        # 科目限定放 JOIN 条件（与 query_students 同套路）：
+        # 没该科成绩的学生聚合出来是 NULL，被外层滤掉，不会错误上榜
+        join_sql = " AND sc.subject_id = %s"
+        join_params.append(subject_id)
+
+    conn = db.get_conn()
+    rows = conn.execute(f"""
+        SELECT name, rk FROM (
+            SELECT s.name AS name,
+                   AVG(sc.score) AS avg_score,
+                   RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
+            FROM students s
+            LEFT JOIN scores sc ON sc.student_id = s.id{join_sql}
+            WHERE s.is_deleted = 0
+            GROUP BY s.id, s.name
+        ) t
+        WHERE avg_score IS NOT NULL
+        ORDER BY rk
+    """, join_params).fetchall()
+    return jsonify([{"name": r[0], "rank": r[1]} for r in rows])
+
+
 @app.route("/api/classes")
 def api_list_classes():
     """班级清单：每个班带在读人数（软删除的不算）。"""
