@@ -6,14 +6,14 @@
 
 ## 📊 项目总览
 
-- **成绩系统**（score-system）：100+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；前端组件测试 46 个；已上 GitHub；九个 PR 全部合并：图表可视化(#1)、Excel 导入(#2)、echarts 按需加载(#3)、多班级(#4)、导入分班(#5)、学生转班(#6)、历史折线图(#7)、导出班级列(#8)、列表排序(#9)
-- **记账本**（ledger-book，2026-12-01 立项并当天上线）：17 提交；Flask 应用工厂 + 蓝图 + JWT + SQLite/PG 双后端；Composition API + Vue Router + ECharts；后端测试 28 个；公网运行中
-- **测试总量**：后端 64+28 = 92（pytest）+ 前端 46+25 = 71（vitest）= **163 个，全绿，CI 自动执行**
-- **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（已实战两个 PR）
-- **部署**：成绩系统（本地 PG/Neon）+ 记账本（PythonAnywhere 公网，SQLite）
-- **文档**：两项目各有 README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
+- **成绩系统**（score-system）：150+ 提交；Flask + db.py 双后端（PG/SQLite）；Vue3 + Vite；已上 GitHub；21 个 PR 全部合并：图表可视化(#1)、Excel 导入(#2)、echarts 按需加载(#3)、多班级(#4)、导入分班(#5)、学生转班(#6)、历史折线图(#7)、导出班级列(#8)、列表排序(#9)、测试提速(#11)、科目一/二期(#12/#13)、成绩明细科目进出(#14)、科目前端收官(#15)、学生详情档案(#16)、班级对比图(#17)、科目管理(#18)、列头动态显示(#19)、门数迁移(#20)、学生卡片操作中枢(#21)
+- **测试总量**：后端 82（pytest）+ 前端 65（vitest）= **147 个，全绿，CI 自动执行**
+- **协作流程成熟度**：功能一律走 feature 分支 → PR → CI 绿 → 合并 → 删分支（21 个 PR 实战）
+- **部署**：本地 PG/Neon + GitHub Actions CI
+- **文档**：README/DEPLOY/DEBUG_HANDBOOK/REQUIREMENTS/知识图谱
+- **已下线项目**：记账本（ledger-book）2026-12-16 退役删除——本地目录与 GitHub 仓库已清，PythonAnywhere 部署需手动下线；其上练就的技能（JWT/蓝图/Composition API/Vue Router 等）保留在下方知识点中
 
-> 状态截至 2026-12-02
+> 状态截至 2026-12-16
 
 ## 一、前端
 
@@ -27,8 +27,8 @@
 | v-model / v-if / v-for / watch | ✅ | 搜索防抖 watch、条件渲染两分支都有测试覆盖 |
 | Vite 工程化（build/proxy/配置复用） | ✅ | 开发代理解决跨域；忘 build 的坑踩过一次（已记入 DEPLOY） |
 | 防抖 debounce | ✅ | 300ms 搜索防抖，能用 fake timer 测试验证 |
-| Composition API（script setup/ref/computed/watch） | ✅ | 记账本全部组件实战；refreshKey 父子联动模式 |
-| Vue Router（路由 + 登录守卫） | ✅ | 路由表 + beforeEach 守卫 + SPA 回退部署 |
+| Composition API（script setup/ref/computed/watch） | ✅ | 实战过；refreshKey 父子联动模式 |
+| Vue Router（路由 + 登录守卫） | ✅ | 实战过路由表 + beforeEach 守卫 + SPA 回退部署 |
 | ECharts 图表 | ✅ | 饼图/柱状图，init→setOption→dispose 生命周期配对；动态 import() 按需加载（主包 1206KB→80KB，↓93%） |
 | 前端测试（vitest + test-utils） | ✅ | 成绩系统 31 个；mock 三板斧、fake timers、事件断言；集成测试（App 编排层）实践过 mock 缺新路由的坑 |
 | Pinia 状态管理 | ❌ | 仍用 props/事件 + localStorage，未需要全局 store |
@@ -45,9 +45,9 @@
 | 软删除 + 回收站 | ✅ | is_deleted 标记 + restore/purge |
 | 审计表（append-only） | ✅ | score_history 每次变更留痕（谁、何时、从几改到几） |
 | Excel 导出（openpyxl） | ✅ | /api/export 下载 xlsx，测试验证文件头 |
-| JWT 认证（签发/校验/过期） | ✅ | 记账本实战：bcrypt 哈希、模糊错误话术、sub 字符串规范、统一 401 踢回 |
-| 应用工厂 + Blueprint | ✅ | create_app() 工厂 + 5 个蓝图按资源拆分 |
-| 多用户数据隔离 | ✅ | 每条 SQL 带 user_id；越权返 404 防探测；分类归属双重校验 |
+| JWT 认证（签发/校验/过期） | ✅ | 实战过：bcrypt 哈希、模糊错误话术、sub 字符串规范、统一 401 踢回（载体项目已下线，知识保留） |
+| 应用工厂 + Blueprint | ✅ | 实战过 create_app() 工厂 + 按资源拆分蓝图 |
+| 多用户数据隔离 | ✅ | 实战过：每条 SQL 带 user_id；越权返 404 防探测；归属双重校验 |
 | Session/Cookie 机制 / refresh token | 🟡 | 理解概念（退出即丢令牌 vs 服务端会话），未实战过服务端会话和令牌刷新 |
 | 生产级 WSGI 调优（gunicorn 等） | 🟡 | 会配置平台 WSGI 文件，没自己架过 gunicorn |
 | 密码找回 / 邮件 | ❌ | 未实现 |
@@ -86,9 +86,9 @@
 | WSGI 入口 + 环境变量注入 | ✅ | wsgi.py 顺序敏感（env 先于 import） |
 | 看日志定位问题（error.log → traceback） | ✅ | 云端两次排障都靠日志一击命中 |
 | 平台限制调研（白名单） | ✅ | 免费版连不了外部库 → 架构调整 |
-| Flask 托管前端 + SPA 回退 | ✅ | 记账本生产托管；踩过自动静态路由劫持回退路由的坑 |
+| Flask 托管前端 + SPA 回退 | ✅ | 生产托管实战过；踩过自动静态路由劫持回退路由的坑 |
 | HTTPS / 自定义域名 | ❌ | 平台自动 HTTPS，没配过证书和域名 |
-| CI（GitHub Actions） | ✅ | 两项目工作流：记账本首跑即绿；成绩系统后端经 Secrets 三幕排障后全绿；又排掉 schema 并发死锁（concurrency 组键要用 head_ref，不能用 github.ref——PR 事件的 ref 是 refs/pull/N/merge） |
+| CI（GitHub Actions） | ✅ | 成绩系统工作流：经 Secrets 三幕排障后全绿；又排掉 schema 并发死锁（concurrency 组键要用 head_ref，不能用 github.ref——PR 事件的 ref 是 refs/pull/N/merge） |
 | Docker / 容器 | ❌ | 未接触 |
 
 ## 六、Git 与调试方法论
@@ -98,15 +98,15 @@
 | 提交纪律（小步、信息写清为什么） | ✅ | 100+ 提交，message 含原因和验证结果 |
 | 分支 / Fast-forward 合并 / 删分支 | ✅ | 功能分支流程走熟了 |
 | git restore 抢救误删 | ✅ | 本地文件被删实战恢复过一次 |
-| Git 远程协作（push/pull/跟踪分支） | ✅ | 两项目上 GitHub；凭据/令牌/insteadOf 坑全踩平 |
-| 协作流（分支/PR/解冲突/合并） | ✅ | 记账本实战演练：feature 分支 → PR → 人为冲突 → 本地解决 → 合并删分支 |
+| Git 远程协作（push/pull/跟踪分支） | ✅ | 项目上 GitHub；凭据/令牌/insteadOf 坑全踩平 |
+| 协作流（分支/PR/解冲突/合并） | ✅ | 实战演练过：feature 分支 → PR → 人为冲突 → 本地解决 → 合并删分支 |
 | rebase | ❌ | 用的是 merge 流，rebase 未实战 |
 | 调试方法论（日志→状态码→堆栈→假设→验证） | ✅ | DEBUG_HANDBOOK 7 案例 + 云端 3 案例，均闭环 |
 
 ## 🎯 薄弱区 Top 3（2026-12-03 更新）
 
 > 已补齐：~~协作流~~ ✅（feature 分支 → PR → 人为冲突 → 本地解冲突 → 合并删分支，全流程实战）
-> 状态截至 2026-12-04：测试总量 124 个（成绩系统 25+35，记账本 39+25），CI 全绿，两项目公网/GitHub 就绪
+> 状态截至 2026-12-04：测试总量当时 124 个（后含已下线的记账本项目），CI 全绿
 > 新增实战：~~图表可视化~~ ✅（PR #1）；~~Excel 批量导入~~ ✅（PR #2：multipart 文件上传、openpyxl 读表、逐行容错事务、契约先行写进 REQUIREMENTS.md）；~~echarts 按需加载~~ ✅（PR #3：动态 import() 代码分割，主包 1206KB→80KB；进阶余地：按需引入 echarts 各组件进一步缩小 echarts 包本身）；
 > 多班级支持：~~待合并~~ ✅（PR #4 合并，2026-12-08）——首个表结构迁移实战：classes 新表 + students 加 class_id 外键（允许空=未分班，老数据零改动存活）；
 > 迁移铁律：CREATE TABLE IF NOT EXISTS 只管新表，老表补列必须单独 ALTER；PG 有 ADD COLUMN IF NOT EXISTS，SQLite 得先 PRAGMA table_info 查列再决定加不加；API 字段命名跟随项目先例（statusText 驼峰 → classId/className）；前端测试操作下拉框用 option.setSelected()，setValue 按值匹配在 happy-dom 里对动态绑定不稳；
@@ -136,5 +136,4 @@
 2. **rebase 与团队场景深化**：会解冲突了（merge 流），但 rebase 工作流、真实的 code review 双向讨论没走过
 3. **E2E / Docker / 域名 HTTPS**：三个"下次项目遇到再学"的进阶项
 
-小遗留：~~分类管理前端 UI~~ ✅（2026-12-03 完成：CategoryManager 组件 + refreshKey 联动，PR #2 合并）；
-剩回收站页面未做（后端软删除已就绪，缺恢复/彻底清除接口和页面）。
+（记账本相关的小遗留条目已随项目退役一并移除。）

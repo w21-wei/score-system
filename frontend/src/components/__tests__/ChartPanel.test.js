@@ -1,4 +1,4 @@
-// ChartPanel 组件测试（从记账本移植的方法）：
+// ChartPanel 组件测试：
 // vi.mock 替换 echarts（happy-dom 无画布），全局 fetch 分诊台替换接口。
 // 注意：本组件用 Options API + 原生 fetch（与本项目风格一致）。
 import { describe, it, expect, vi, beforeEach } from 'vitest'

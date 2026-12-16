@@ -1,6 +1,6 @@
 <!-- 图表面板：分布环形图 + 学生平均分横向柱状图。
      注意：本文件用 Options API（与本项目其他组件一致）；
-     记账本项目用的是 Composition API——两种写法各自成套，不混用。 -->
+     Composition API（script setup）是另一种写法，各自成套，不混用。 -->
 <template>
     <div class="charts">
         <div ref="pieEl" class="chart pie"></div>
