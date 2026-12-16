@@ -69,6 +69,13 @@ describe('StudentList 组件（只读）', () => {
         expect(rows[2].text()).toContain('—')    // 王五无成绩 → 不在映射里
     })
 
+    it('选了班：排名列头变"三班·排名"，未选班保持"排名"', () => {
+        const w1 = mountList()
+        expect(w1.findAll('thead th').map(t => t.text())).toContain('排名')
+        const w2 = mountList({ rankScope: '三班' })
+        expect(w2.findAll('thead th').map(t => t.text())).toContain('三班·排名')
+    })
+
     // ---- 档案入口 ----
     it('点姓名：广播 profile 事件并带姓名（卡片入口）', async () => {
         const wrapper = mountList()

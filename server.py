@@ -222,10 +222,13 @@ def api_students():
 
 @app.route("/api/rank")
 def api_rank():
-    """排名列数据。?subject_id=N 指定科目维度（缺省 = 综合口径：跨科目平均分）。
+    """排名列数据。?subject_id=N 指定科目维度（缺省 = 综合口径：跨科目平均分）；
+    ?class_id=M 指定班级维度（缺省 = 跨班总榜，0 = 未分班，N = 班内排名）——
+    两参数正交组合，班级口径与列表筛选一致（同 query_students 的 0/IS NULL 约定）。
     核心 SQL：聚合子查询先把每人压成一行（name + 平均分），再套
-    RANK() OVER (ORDER BY avg DESC) 窗口函数发名次——
-    窗口函数 = 不折叠行、按排序给每行算一个值；RANK 同分并列后跳号（1,1,3）。
+    RANK() OVER (ORDER BY avg DESC NULLS LAST) 窗口函数发名次——
+    窗口函数 = 不折叠行、按排序给每行算一个值；RANK 同分并列后跳号（1,1,3）；
+    NULLS LAST 必须显式写：PG 的 DESC 默认 NULLS FIRST，无成绩学生会霸占第 1。
     只返回该口径下有成绩的学生（平均分 NULL 的被外层 WHERE 滤掉）。"""
     raw_subject = request.args.get("subject_id")
     if raw_subject:
@@ -236,13 +239,31 @@ def api_rank():
     else:
         subject_id = None
 
+    raw_class = request.args.get("class_id")
+    if raw_class:
+        try:
+            class_id = int(raw_class)
+        except ValueError:
+            return jsonify({"error": "class_id 必须是数字"}), 400
+    else:
+        class_id = None
+
     join_sql = ""
+    where_extra = ""
     join_params = []
+    where_params = []
     if subject_id is not None:
         # 科目限定放 JOIN 条件（与 query_students 同套路）：
         # 没该科成绩的学生聚合出来是 NULL，被外层滤掉，不会错误上榜
         join_sql = " AND sc.subject_id = %s"
         join_params.append(subject_id)
+    if class_id is not None:
+        # 班级维度：0 = 未分班（IS NULL），N = 指定班；与列表筛选同一套约定
+        if class_id == 0:
+            where_extra = " AND s.class_id IS NULL"
+        else:
+            where_extra = " AND s.class_id = %s"
+            where_params.append(class_id)
 
     conn = db.get_conn()
     rows = conn.execute(f"""
@@ -252,12 +273,12 @@ def api_rank():
                    RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
             FROM students s
             LEFT JOIN scores sc ON sc.student_id = s.id{join_sql}
-            WHERE s.is_deleted = 0
+            WHERE s.is_deleted = 0{where_extra}
             GROUP BY s.id, s.name
         ) t
         WHERE avg_score IS NOT NULL
         ORDER BY rk
-    """, join_params).fetchall()
+    """, join_params + where_params).fetchall()
     return jsonify([{"name": r[0], "rank": r[1]} for r in rows])
 
 

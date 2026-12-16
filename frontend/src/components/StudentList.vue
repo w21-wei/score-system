@@ -9,7 +9,8 @@
                 <th>班级</th>
                 <!-- 按科目筛选时列头带科目名：让"平均分是哪科的一眼可辨" -->
                 <th>{{ currentSubject ? `${currentSubject}·平均分` : '平均分' }}</th>
-                <th>排名</th>
+                <!-- 选了班 → 班内名次，列头跟着说清口径（与"数学·平均分"同套路） -->
+                <th>{{ rankScope ? `${rankScope}·排名` : '排名' }}</th>
                 <th>状态</th>
             </tr>
         </thead>
@@ -37,6 +38,7 @@ export default {
         students: { type: Array, required: true },
         currentSubject: { type: String, default: '' }, // 当前科目筛选的名字（''=全部科目聚合）
         ranks: { type: Object, default: () => ({}) },  // {姓名: 名次}（App 从 /api/rank 拉来）
+        rankScope: { type: String, default: '' },      // 排名口径的班级名（''=跨班总榜）
     },
     emits: ['profile'],
 };
