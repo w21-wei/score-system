@@ -58,6 +58,17 @@ describe('StudentList 组件（只读）', () => {
         expect(headers).not.toContain('平均分')
     })
 
+    // ---- 排名列 ----
+    it('排名列：ranks 映射里有名字显示名次，没有显示 —', () => {
+        const wrapper = mountList({ ranks: { 张三: 1, 李四: 3 } })
+        const headers = wrapper.findAll('thead th').map(th => th.text())
+        expect(headers).toContain('排名')
+        const rows = wrapper.findAll('tbody tr')
+        expect(rows[0].text()).toContain('1')    // 张三有名次
+        expect(rows[1].text()).toContain('3')    // 李四有名次
+        expect(rows[2].text()).toContain('—')    // 王五无成绩 → 不在映射里
+    })
+
     // ---- 档案入口 ----
     it('点姓名：广播 profile 事件并带姓名（卡片入口）', async () => {
         const wrapper = mountList()

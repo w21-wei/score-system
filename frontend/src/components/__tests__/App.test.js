@@ -47,6 +47,11 @@ function installFetchMock({ pages, trash = [] }) {
             return jsonResp(pages.length > 1 ? pages.shift() : pages[0])
         }
         if (u === '/api/trash') return jsonResp(trash)
+        if (u === '/api/subjects') return jsonResp([{ id: 2, name: '数学', count: 1 }])
+        if (u === '/api/classes') return jsonResp([])
+        if (u.startsWith('/api/rank')) {
+            return jsonResp([{ name: '张三', rank: 1 }, { name: '李四', rank: 2 }])
+        }
         return jsonResp([])
     })
     return calls
@@ -160,6 +165,22 @@ describe('App.vue 编排层', () => {
         expect(added[0]).toContain('sort=avg')
         expect(added[0]).toContain('order=desc')
         expect(added[0]).toContain('page=1')
+    })
+
+    // ---- 排名列编排：App 拉 /api/rank 转 {姓名: 名次} 喂给列表 ----
+    it('排名：随列表一起拉 /api/rank，切科目时带 subject_id 同口径', async () => {
+        const calls = installFetchMock({ pages: [mkEnvelope([fakeRow('张三'), fakeRow('李四')], 2, 1)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.ranks).toEqual({ 张三: 1, 李四: 2 }))
+        expect(wrapper.text()).toContain('排名')          // 列头有了
+        expect(wrapper.findAll('tbody tr')[0].text()).toContain('1')  // 张三显示名次
+
+        // 切科目维度：排名请求要带同一个 subject_id（口径一致）
+        await wrapper.find('.subject-filter').setValue('2')
+        await vi.waitFor(() => {
+            const rankCalls = calls.filter(c => c.startsWith('/api/rank'))
+            expect(rankCalls.some(c => c.includes('subject_id=2'))).toBe(true)
+        })
     })
 
     // ---- 学生卡片操作中枢：点姓名开卡片，成绩+历史并行拉取 ----

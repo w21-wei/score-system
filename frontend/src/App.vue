@@ -60,6 +60,7 @@
                     <StudentList
                         :students="students"
                         :current-subject="currentSubjectName"
+                        :ranks="ranks"
                         @profile="handleProfile"
                     />
 
@@ -137,6 +138,7 @@ export default {
     data() {
         return {
             students: [],     // 当前页的学生（来自信封）
+            ranks: {},        // 排名列数据 {姓名: 名次}（/api/rank，随列表同口径刷新）
             trash: [],
             classes: [],      // 班级清单（App 统一持有，筛选/管理/建学生共用）
             subjects: [],     // 科目清单（添加表单的下拉框用）
@@ -208,17 +210,6 @@ export default {
     },
 
     methods: {
-        // 拉取指定页：带 page/per_page/q/class_id 参数，消费信封
-        async refresh() {
-            // refreshing 驱动"⟳ 刷新中"提示：慢网络下让用户知道界面在干活，不是卡死
-            this.refreshing = true;
-            try {
-                await this.doRefresh();
-            } finally {
-                this.refreshing = false;
-            }
-        },
-
         async doRefresh() {
             const params = new URLSearchParams({
                 page: this.page,
@@ -255,9 +246,39 @@ export default {
             this.trash = await res2.json();
         },
 
+        // 拉排名：与列表同科目口径（subjectSel）。成功后转成 {姓名: 名次} 映射；
+        // 失败不挡列表，置空让排名列显示 —
+        async loadRanks() {
+            const rankParams = new URLSearchParams();
+            if (this.subjectSel !== null && this.subjectSel !== "") {
+                rankParams.set("subject_id", this.subjectSel);
+            }
+            try {
+                const res = await fetch("/api/rank?" + rankParams.toString());
+                if (!res.ok) { this.ranks = {}; return; }
+                const list = await res.json();
+                const map = {};
+                list.forEach(r => { map[r.name] = r.rank; });
+                this.ranks = map;
+            } catch {
+                this.ranks = {};
+            }
+        },
+
         goPage(p) {
             this.page = p;
             this.refresh();
+        },
+
+        // 拉取指定页：带 page/per_page/q/class_id 参数，消费信封
+        async refresh() {
+            // refreshing 驱动"⟳ 刷新中"提示：慢网络下让用户知道界面在干活，不是卡死
+            this.refreshing = true;
+            try {
+                await Promise.all([this.doRefresh(), this.loadRanks()]);
+            } finally {
+                this.refreshing = false;
+            }
         },
 
         // 班级筛选切换：回到第 1 页再拉（筛选结果的页码和原来不是一回事）
