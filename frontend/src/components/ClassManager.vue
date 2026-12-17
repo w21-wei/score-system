@@ -110,6 +110,7 @@ export default {
 .class-manager table { border-collapse: collapse; width: 100%; }
 .class-manager th, .class-manager td { border: 1px solid #e2e8f0; padding: 4px 10px; font-size: 14px; text-align: left; }
 .class-manager th { background: rgba(99, 102, 241, 0.12); }
+.class-manager tbody tr:nth-child(even) { background: rgba(99, 102, 241, 0.045); }
 .del { color: #dc2626; }
 .del:disabled { color: #bbb; cursor: not-allowed; }
 </style>

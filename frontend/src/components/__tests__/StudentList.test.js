@@ -58,6 +58,13 @@ describe('StudentList 组件（只读）', () => {
         expect(headers).not.toContain('平均分')
     })
 
+    it('空列表：显示空状态引导（图标+标题+提示），不渲染数据行', () => {
+        const wrapper = mountList({ students: [] })
+        expect(wrapper.text()).toContain('还没有符合条件的学生')
+        expect(wrapper.text()).toContain('换个筛选条件')
+        expect(wrapper.findAll('tbody:nth-of-type(2) tr').length).toBe(0)
+    })
+
     // ---- 排名列 ----
     it('排名列：ranks 映射里有名字显示名次，没有显示 —', () => {
         const wrapper = mountList({ ranks: { 张三: 1, 李四: 3 } })
