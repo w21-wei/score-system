@@ -323,20 +323,22 @@ export default {
 <style scoped>
 .profile-mask {
     position: fixed; inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(30, 27, 75, 0.45);   /* 深靛调遮罩，比纯黑柔和 */
     display: flex; align-items: center; justify-content: center;
     z-index: 100;
 }
 
 .profile-card {
-    background: #ffffff;
-    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: var(--radius);
     padding: 20px 28px;
     max-width: 680px;
     width: 92%;
     max-height: 86vh;
     overflow-y: auto;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 12px 40px rgba(30, 27, 75, 0.3);
 }
 
 .profile-card h2 { margin: 0 0 10px; font-size: 18px; }
@@ -345,50 +347,56 @@ export default {
 .summary {
     display: flex; flex-wrap: wrap; gap: 14px;
     padding: 8px 12px;
-    background: #f4f8fb;
-    border-radius: 6px;
+    background: rgba(99, 102, 241, 0.08);
+    border-radius: 8px;
     font-size: 14px;
     align-items: center;
 }
 
 .score-table { border-collapse: collapse; width: 100%; }
 .score-table th, .score-table td {
-    border: 1px solid #e1e8ed;
+    border: 1px solid #e2e8f0;
     padding: 5px 12px;
     font-size: 14px;
     text-align: center;
 }
-.score-table th { background: #eaf4fd; }
+.score-table th { background: rgba(99, 102, 241, 0.12); }
 
 .add-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
-.del-student-row { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #e1e8ed; }
-.danger-text { color: #c0392b; margin-right: 8px; }
+.del-student-row { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
+.danger-text { color: #dc2626; margin-right: 8px; }
 
 .mini-btn {
-    background: none; border: none; color: #3498db;
+    background: none; border: none; color: var(--primary);
     cursor: pointer; font-size: 13px; margin-right: 6px;
+    border-radius: 6px; padding: 2px 6px;
 }
-.mini-btn:hover { text-decoration: underline; }
-.del-text { color: #c0392b; }
+.mini-btn:hover { background: rgba(99, 102, 241, 0.12); }
+.del-text { color: #dc2626; }
+.del-text:hover { background: rgba(220, 38, 38, 0.1) !important; }
 .ok-btn {
-    background: #27ae60; border: none; color: #fff;
-    border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 13px;
+    background: linear-gradient(135deg, #10b981, #059669); border: none; color: #fff;
+    border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 13px;
 }
 .cancel-btn {
-    background: #ecf0f1; border: none; color: #7f8c8d;
-    border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 13px; margin-left: 6px;
+    background: #f1f5f9; border: none; color: var(--muted);
+    border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 13px; margin-left: 6px;
 }
 .danger-btn {
-    background: #c0392b; border: none; color: #fff;
-    border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 13px;
+    background: var(--grad-danger); border: none; color: #fff;
+    border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 13px;
 }
 .inline-select {
-    padding: 3px 6px; border: 1px solid #3498db; border-radius: 4px;
+    padding: 4px 8px; border: 1px solid var(--primary); border-radius: 8px; outline: none;
 }
 .edit-input {
     width: 64px; padding: 4px 6px;
-    border: 1px solid #3498db; border-radius: 4px; outline: none;
+    border: 1px solid var(--primary); border-radius: 8px; outline: none;
+    transition: box-shadow 0.15s;
+}
+.edit-input:focus, .inline-select:focus {
+    box-shadow: var(--ring);
 }
 .new-name-input { width: 96px; }
-.err { color: #c0392b; }
+.err { color: #dc2626; }
 </style>

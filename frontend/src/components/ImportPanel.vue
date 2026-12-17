@@ -89,13 +89,14 @@ export default {
 </script>
 
 <style scoped>
-.import-panel { background: #fff; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.import-panel { background: rgba(255,255,255,0.82); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
 .import-panel h2 { margin: 0 0 4px; font-size: 16px; }
-.hint { color: #888; font-size: 13px; margin: 0 0 8px; }
-.err { color: #c0392b; }
+.hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+.err { color: #dc2626; }
 .report { margin-top: 8px; }
-.ok { color: #27ae60; font-weight: bold; }
-.bad { color: #c0392b; font-weight: bold; }
+.ok { color: #059669; font-weight: bold; }
+.bad { color: #dc2626; font-weight: bold; }
 .report table { border-collapse: collapse; margin-top: 4px; }
-.report th, .report td { border: 1px solid #ddd; padding: 2px 10px; font-size: 13px; }
+.report th, .report td { border: 1px solid #e2e8f0; padding: 2px 10px; font-size: 13px; }
+.report th { background: rgba(99, 102, 241, 0.12); }
 </style>

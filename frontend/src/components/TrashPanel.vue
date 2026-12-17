@@ -52,15 +52,15 @@ export default {
     margin-right: 8px;
     padding: 4px 12px;
     border: none;
-    border-radius: 4px;
+    border-radius: 8px;
     cursor: pointer;
-    background: #3498db;
+    background: var(--grad);
     color: #ffffff;
 }
 
 .trash-panel .del-btn {
     background: none;
-    color: #c0392b;
+    color: #dc2626;
 }
 
 .trash-panel .del-btn:hover {

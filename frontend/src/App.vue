@@ -387,6 +387,54 @@ export default {
 </script>
 
 <style>
+:root {
+    /* 设计令牌（CSS 变量：全站共用的一套"颜料"，改这里 = 全站换肤） */
+    --primary: #6366f1;
+    --primary-2: #8b5cf6;
+    --grad: linear-gradient(135deg, #6366f1, #8b5cf6);
+    --grad-danger: linear-gradient(135deg, #ef4444, #dc2626);
+    --text: #1e293b;
+    --muted: #64748b;
+    --radius: 12px;
+    --shadow: 0 4px 16px rgba(99, 102, 241, 0.12);
+    --ring: 0 0 0 3px rgba(99, 102, 241, 0.25);
+}
+
+/* 页面底：淡靛蓝渐变（玻璃卡片要有东西可以"透"才好看） */
+body {
+    margin: 0;
+    background: linear-gradient(160deg, #eef2ff 0%, #f8fafc 45%, #f5f3ff 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+}
+
+/* 全局按钮手感：hover 上浮发光，active 按下缩小变深——
+   transition 让状态切换有 0.15s 渐变（不明显的手感=没有过渡）。
+   mini-btn（透明文字钮）单独豁免上浮阴影。 */
+button {
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    font-family: inherit;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+button:hover:not(:disabled):not(.mini-btn) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    filter: brightness(1.06);
+}
+button:active:not(:disabled) {
+    transform: translateY(0) scale(0.94);
+    filter: brightness(0.88);
+    box-shadow: none;
+}
+button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .app {
     font-family: "Microsoft YaHei", sans-serif;
     display: flex;
@@ -401,10 +449,12 @@ export default {
 .sidebar {
     width: 170px;
     flex-shrink: 0;
-    background: #ffffff;
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(14px);   /* 玻璃拟态：半透明 + 毛玻璃模糊 */
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: var(--radius);
     padding: 12px 8px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow);
     position: sticky;
     top: 16px;
 }
@@ -429,12 +479,13 @@ export default {
 }
 
 .nav-btn:hover {
-    background: #eaf4fd;
+    background: rgba(99, 102, 241, 0.10);
 }
 
 .nav-btn.active {
-    background: #3498db;
+    background: var(--grad);
     color: #ffffff;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
 }
 
 .nav-count {
@@ -463,12 +514,18 @@ export default {
 .filters select {
     padding: 8px 10px;
     border: 1px solid #d0d7de;
-    border-radius: 6px;
-    background: #ffffff;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.85);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.filters select:focus {
+    border-color: var(--primary);
+    box-shadow: var(--ring);
 }
 
 .refreshing {
-    color: #3498db;
+    color: var(--primary);
     font-size: 13px;
 }
 
@@ -476,14 +533,17 @@ export default {
     width: 100%;
     padding: 10px 14px;
     border: 1px solid #d0d7de;
-    border-radius: 6px;
+    border-radius: 10px;
     outline: none;
     margin-bottom: 16px;
     box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.85);
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .search:focus {
-    border-color: #3498db;
+    border-color: var(--primary);
+    box-shadow: var(--ring);
 }
 
 .msg {
@@ -503,8 +563,8 @@ export default {
 .pager button {
     padding: 6px 14px;
     border: 1px solid #d0d7de;
-    border-radius: 6px;
-    background: #ffffff;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.85);
     cursor: pointer;
 }
 
@@ -517,10 +577,20 @@ export default {
     display: inline-block;
     margin: 8px 0 16px;
     padding: 8px 16px;
-    border-radius: 6px;
-    background: #27ae60;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #10b981, #059669);
     color: #ffffff;
     text-decoration: none;
     font-size: 14px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.export-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4);
+}
+.export-btn:active {
+    transform: scale(0.94);
+    filter: brightness(0.9);
+    box-shadow: none;
 }
 </style>
