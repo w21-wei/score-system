@@ -41,6 +41,8 @@
 </template>
 
 <script>
+import { createSubject, deleteSubject } from "../api";
+
 export default {
     name: "SubjectManager",
     props: {
@@ -56,11 +58,7 @@ export default {
             this.creating = true;
             this.error = "";
             try {
-                const res = await fetch("/api/subjects", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name: this.newName }),
-                });
+                const res = await createSubject(this.newName);
                 const data = await res.json();
                 if (!res.ok) {
                     this.error = data.error || "创建失败";
@@ -83,7 +81,7 @@ export default {
             this.confirmId = null;
             this.error = "";
             try {
-                const res = await fetch(`/api/subjects/${s.id}`, { method: "DELETE" });
+                const res = await deleteSubject(s.id);
                 const data = await res.json();
                 if (!res.ok) {
                     this.error = data.error || "删除失败";

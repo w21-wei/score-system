@@ -111,6 +111,16 @@
 
 <script>
 import HistoryPanel from './HistoryPanel.vue'
+// postScore 是 api.addScore 的别名：本组件有个同名的表单提交方法，避免混淆
+import {
+    updateScore,
+    deleteScore,
+    addScore as postScore,
+    createSubject,
+    fetchSubjects,
+    transferClass,
+    deleteStudent,
+} from "../api"
 
 export default {
     name: "StudentProfile",
@@ -182,11 +192,7 @@ export default {
                 this.error = "请输入 0~100 的数字成绩";
                 return;
             }
-            const res = await fetch(`/api/scores/${encodeURIComponent(this.student.name)}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ score: score, subject_id: sc.subject_id }),
-            });
+            const res = await updateScore(this.student.name, { score: score, subject_id: sc.subject_id });
             const data = await res.json();
             if (!res.ok) {
                 this.error = data.error || "修改失败";
@@ -198,10 +204,7 @@ export default {
         // ---- 删单科（两段式） ----
         async doDeleteScore(sc) {
             this.confirmDelId = null;
-            const res = await fetch(
-                `/api/scores/${encodeURIComponent(this.student.name)}/${sc.subject_id}`,
-                { method: "DELETE" }
-            );
+            const res = await deleteScore(this.student.name, sc.subject_id);
             const data = await res.json();
             if (!res.ok) {
                 this.error = data.error || "删除失败";
@@ -221,11 +224,7 @@ export default {
                 this.error = "请选择科目并输入 0~100 的数字成绩";
                 return;
             }
-            const res = await fetch("/api/scores", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: this.student.name, score: score, subject_id: Number(this.addSubjectId) }),
-            });
+            const res = await postScore({ name: this.student.name, score: score, subject_id: Number(this.addSubjectId) });
             const data = await res.json();
             if (!res.ok) {
                 this.error = data.error || "添加失败";
@@ -242,17 +241,13 @@ export default {
                 return;
             }
             // 第一发：建科目。409 = 重名，不算错——查清单复用已有科目的 id
-            const res = await fetch("/api/subjects", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: this.addNewName }),
-            });
+            const res = await createSubject(this.addNewName);
             let subjectId;
             if (res.ok) {
                 const data = await res.json();
                 subjectId = data.id;
             } else if (res.status === 409) {
-                const listRes = await fetch("/api/subjects");
+                const listRes = await fetchSubjects();
                 const list = await listRes.json();
                 const found = (Array.isArray(list) ? list : [])
                     .find(s => s.name === this.addNewName);
@@ -267,11 +262,7 @@ export default {
                 return;
             }
             // 第二发：用（新建或复用的）科目 id 加成绩
-            const res2 = await fetch("/api/scores", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: this.student.name, score: score, subject_id: subjectId }),
-            });
+            const res2 = await postScore({ name: this.student.name, score: score, subject_id: subjectId });
             const data2 = await res2.json();
             if (!res2.ok) {
                 this.error = data2.error || "添加失败";
@@ -304,11 +295,7 @@ export default {
             this.transferClassId = 0;
         },
         async saveTransfer() {
-            const res = await fetch(`/api/students/${encodeURIComponent(this.student.name)}/class`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ class_id: Number(this.transferClassId) }),
-            });
+            const res = await transferClass(this.student.name, Number(this.transferClassId));
             const data = await res.json();
             if (!res.ok) {
                 this.error = data.error || "转班失败";
@@ -320,9 +307,7 @@ export default {
         // ---- 删学生（两段式，进回收站） ----
         async doDeleteStudent() {
             this.confirmDelStudent = false;
-            const res = await fetch(`/api/students/${encodeURIComponent(this.student.name)}`, {
-                method: "DELETE",
-            });
+            const res = await deleteStudent(this.student.name);
             const data = await res.json();
             if (!res.ok) {
                 this.error = data.error || "删除失败";

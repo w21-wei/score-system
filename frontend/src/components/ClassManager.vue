@@ -40,6 +40,8 @@
 </template>
 
 <script>
+import { createClass, deleteClass } from "../api";
+
 export default {
     name: "ClassManager",
     props: {
@@ -55,11 +57,7 @@ export default {
             this.creating = true;
             this.error = "";
             try {
-                const res = await fetch("/api/classes", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name: this.newName }),
-                });
+                const res = await createClass(this.newName);
                 const data = await res.json();
                 if (!res.ok) {
                     this.error = data.error || "创建失败";
@@ -85,7 +83,7 @@ export default {
             this.confirmId = null;
             this.error = "";
             try {
-                const res = await fetch(`/api/classes/${c.id}`, { method: "DELETE" });
+                const res = await deleteClass(c.id);
                 const data = await res.json();
                 if (!res.ok) {
                     this.error = data.error || "删除失败";

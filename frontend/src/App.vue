@@ -124,6 +124,17 @@
 </template>
 
 <script>
+import {
+    fetchStudents,
+    fetchTrash,
+    fetchRank,
+    fetchClasses,
+    fetchSubjects,
+    fetchStudentScores,
+    fetchHistory,
+    restoreStudent,
+    purgeStudent,
+} from "./api";
 import AddForm from './components/AddForm.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
@@ -236,7 +247,7 @@ export default {
                 params.set("subject_id", this.subjectSel);
             }
 
-            const res = await fetch("/api/students?" + params.toString());
+            const res = await fetchStudents(params.toString());
             const data = await res.json();
             this.students = data.students;
             this.total = data.total;
@@ -249,7 +260,7 @@ export default {
                 return this.refresh();  // 用正确页码重新拉一次
             }
 
-            const res2 = await fetch("/api/trash");
+            const res2 = await fetchTrash();
             this.trash = await res2.json();
         },
 
@@ -265,7 +276,7 @@ export default {
                 rankParams.set("class_id", this.classFilter);
             }
             try {
-                const res = await fetch("/api/rank?" + rankParams.toString());
+                const res = await fetchRank(rankParams.toString());
                 if (!res.ok) { this.ranks = {}; return; }
                 const list = await res.json();
                 const map = {};
@@ -312,13 +323,13 @@ export default {
 
         // 拉班级清单：管理面板/筛选框/表单共用同一份
         async loadClasses() {
-            const res = await fetch("/api/classes");
+            const res = await fetchClasses();
             this.classes = await res.json();
         },
 
         // 拉科目清单：添加表单的科目下拉框用
         async loadSubjects() {
-            const res = await fetch("/api/subjects");
+            const res = await fetchSubjects();
             this.subjects = await res.json();
         },
 
@@ -350,18 +361,15 @@ export default {
             this.profileName = name;
             // 并行拉取：Promise.all 同时发两个请求，总耗时 ≈ 最慢的那个
             const [scoresRes, historyRes] = await Promise.all([
-                fetch(`/api/students/${encodeURIComponent(name)}/scores`),
-                fetch(`/api/history/${encodeURIComponent(name)}`),
+                fetchStudentScores(name),
+                fetchHistory(name),
             ]);
             if (scoresRes.ok) this.profileScores = await scoresRes.json();
             if (historyRes.ok) this.profileHistory = await historyRes.json();
         },
 
         async handleRestore(name) {
-            const res = await fetch(
-                `/api/students/${encodeURIComponent(name)}/restore`,
-                { method: "POST" }
-            );
+            const res = await restoreStudent(name);
             const result = await res.json();
             this.message = result.message || result.error;
             if (res.ok) await this.refresh();
@@ -369,9 +377,7 @@ export default {
 
         async handlePurge(name) {
             if (!confirm(`彻底删除 ${name}？此操作不可恢复！`)) return;
-            const res = await fetch(`/api/trash/${encodeURIComponent(name)}`, {
-                method: "DELETE",
-            });
+            const res = await purgeStudent(name);
             const result = await res.json();
             this.message = result.message || result.error;
             if (res.ok) await this.refresh();

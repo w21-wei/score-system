@@ -17,6 +17,8 @@
 </template>
 
 <script>
+import { addStudent, addScore } from "../api";
+
 export default {
     props: {
         classes: { type: Array, default: () => [] },  // App 统一持有的班级清单
@@ -49,20 +51,11 @@ export default {
             // 班级可选：没选就不发 class_id 字段（后端视为未分班）
             const payload = { name };
             if (this.newClass !== "") payload.class_id = this.newClass;
-            // fetch POST 三件套：method + headers + body
-            await fetch("/api/students", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
-            });
+            await addStudent(payload);   // URL 细节住在 api.js
             // 录成绩：科目可选，没选就不发 subject_id（后端视为综合）
             const scorePayload = { name: name, score: score };
             if (this.newSubject !== "") scorePayload.subject_id = this.newSubject;
-            const res = await fetch("/api/scores", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(scorePayload),
-            });
+            const res = await addScore(scorePayload);
             const result = await res.json();
             this.message = result.message || result.error;
             if (res.ok) {

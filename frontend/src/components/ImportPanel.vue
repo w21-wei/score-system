@@ -44,6 +44,8 @@
 </template>
 
 <script>
+import { importExcel } from "../api";
+
 export default {
     name: "ImportPanel",
     emits: ["changed"],   // 导入成功后通知父组件刷新列表和统计
@@ -68,10 +70,7 @@ export default {
             try {
                 const fd = new FormData();
                 fd.append("file", this.file);  // 字段名必须与后端 request.files["file"] 一致
-                const res = await fetch("/api/import", {
-                    method: "POST",
-                    body: fd,   // 给了 body=FormData，浏览器自动切换成 multipart 格式
-                });
+                const res = await importExcel(fd);
                 const data = await res.json();
                 if (!res.ok) {
                     this.error = data.error || "导入失败";

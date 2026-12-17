@@ -11,6 +11,13 @@
 </template>
 
 <script>
+import {
+    fetchDistribution,
+    fetchAllStudentsForChart,
+    fetchStatsSubjects,
+    fetchStatsClasses,
+} from "../api";
+
 export default {
     name: "ChartPanel",
     data() {
@@ -21,10 +28,10 @@ export default {
         // 动态 import() 让 Vite 把 echarts 拆成独立文件：
         // 页面打开时不用下载几百 KB 的图表库，真画图那一刻才去取。
         const [distRes, stuRes, subRes, clsRes, echarts] = await Promise.all([
-            fetch("/api/stats/distribution"),
-            fetch("/api/students?per_page=1000"),
-            fetch("/api/stats/subjects"),
-            fetch("/api/stats/classes"),
+            fetchDistribution(),
+            fetchAllStudentsForChart(),
+            fetchStatsSubjects(),
+            fetchStatsClasses(),
             import("echarts"),
         ]);
         const dist = await distRes.json();
