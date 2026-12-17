@@ -113,6 +113,7 @@ def transfer_to(client, name, class_id):
     return client.put(f"/api/students/{name}/class", json={"class_id": class_id})
 
 
+@pytest.mark.slow
 def test_rank_within_class(client):
     """班内排名：三班两人 + 二班一人，class_id=三班 → 只在三班内部排名。"""
     seed_scores(client)   # 甲=综合90, 乙=综合90, 丙=综合70
@@ -128,6 +129,7 @@ def test_rank_within_class(client):
     assert overall == {"乙": 1, "甲": 2, "丙": 3}   # 跨班总榜不受班级参数影响
 
 
+@pytest.mark.slow
 def test_rank_undecided_class(client):
     """class_id=0 = 未分班口径：乙（未分班）上榜，分到班的甲丙不出现。"""
     seed_scores(client)
@@ -139,6 +141,7 @@ def test_rank_undecided_class(client):
     assert ranks == {"乙": 1}
 
 
+@pytest.mark.slow
 def test_rank_class_and_subject_combo(client):
     """科目×班级组合：数学×三班——只有甲有数学分且在三班 → 甲第 1。"""
     seed_scores(client)

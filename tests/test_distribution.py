@@ -39,6 +39,7 @@ def _add(client, name, score):
         client.post("/api/scores", json={"name": name, "score": score})
 
 
+@pytest.mark.slow
 def test_distribution_bands_and_boundaries(client):
     # 边界：59.9 不及格、60 及格（含下界）、69.9 中等、70 良好……90 优秀
     for name, score in [("甲", 59.9), ("乙", 60), ("丙", 69.9), ("丁", 70),

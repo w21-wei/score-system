@@ -44,6 +44,7 @@ def put_score(client, name, score, subject_id=None):
     return client.put(f"/api/scores/{name}", json=body)
 
 
+@pytest.mark.slow
 def test_delete_score_ok_and_audited(client):
     """删除成功：接口返回 200，审计记"删除"（old=被删分数，label=科目名）。"""
     clean_tables()

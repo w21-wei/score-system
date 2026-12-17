@@ -69,6 +69,7 @@ def test_get_students_returns_envelope(client):
         assert {"name", "count", "avg", "status", "statusText"} <= set(item)
 
 
+@pytest.mark.slow
 def test_pagination_math(client):
     # 教训：测试禁止硬编码"库里应有几人"——真实数据会变，
     # 正确做法是先动态取基线（base），断言用 base ± 增量。
@@ -127,6 +128,7 @@ def test_add_score_validation(client):
 
 # ---------- 改（PUT）----------
 
+@pytest.mark.slow
 def test_update_scores_replaces(client):
     client.post("/api/students", json={"name": "测试同学"})
     client.post("/api/scores", json={"name": "测试同学", "score": 60})
@@ -140,6 +142,7 @@ def test_update_scores_replaces(client):
 
 # ---------- 删（软删除 / 还原 / 彻底删除）----------
 
+@pytest.mark.slow
 def test_soft_delete_restore_purge_cycle(client):
     client.post("/api/students", json={"name": "测试同学"})
     client.post("/api/scores", json={"name": "测试同学", "score": 80})
@@ -173,6 +176,7 @@ def test_delete_nonexistent_returns_404(client):
 
 # ---------- 审计历史 ----------
 
+@pytest.mark.slow
 def test_history_records_add_update(client):
     client.post("/api/students", json={"name": "测试同学"})
     client.post("/api/scores", json={"name": "测试同学", "score": 60})
@@ -191,6 +195,7 @@ def test_history_records_add_update(client):
     assert all(x["operator"] == "admin" for x in h)
 
 
+@pytest.mark.slow
 def test_history_records_purge(client):
     client.post("/api/students", json={"name": "测试同学"})
     client.post("/api/scores", json={"name": "测试同学", "score": 80})
@@ -215,6 +220,7 @@ def test_export_excel(client):
     assert "attachment" in r.headers["Content-Disposition"]
 
 
+@pytest.mark.slow
 def test_export_excel_includes_class_column(client):
     """导出内容级断言：列序与网页列表一致（姓名/班级/门数/平均分/状态），
     分班生带班名、未分班留空。"""
