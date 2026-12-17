@@ -36,6 +36,12 @@ const fakeClsStats = [
     { id: 2, name: '二班', count: 1, avg: 70 },
     { id: 3, name: '三班', count: 0, avg: null },   // 空班：不进对比图
 ]
+// 热力图：两班两科，二班没考物理 → 该格缺席
+const fakeHeatmap = {
+    classes: ['一班', '二班'],
+    subjects: ['数学', '物理'],
+    data: [[0, 0, 85.5], [0, 1, 60], [1, 0, 70]],
+}
 
 beforeEach(() => {
     initMock.mockClear()
@@ -50,18 +56,21 @@ beforeEach(() => {
         if (String(url).includes('/api/stats/classes')) {
             return Promise.resolve({ json: async () => fakeClsStats })
         }
+        if (String(url).includes('/api/stats/heatmap')) {
+            return Promise.resolve({ json: async () => fakeHeatmap })
+        }
         return Promise.resolve({ json: async () => fakeStudents })
     })
 })
 
 describe('ChartPanel 组件', () => {
-    it('并行拉取分布、学生、各科、各班统计，初始化四张图', async () => {
+    it('并行拉取分布、学生、各科、各班、热力图，初始化五张图', async () => {
         mount(ChartPanel)
         await flushPromises()
 
-        expect(global.fetch).toHaveBeenCalledTimes(4)
-        expect(initMock).toHaveBeenCalledTimes(4)
-        expect(setOptionMock).toHaveBeenCalledTimes(4)
+        expect(global.fetch).toHaveBeenCalledTimes(5)
+        expect(initMock).toHaveBeenCalledTimes(5)
+        expect(setOptionMock).toHaveBeenCalledTimes(5)
     })
 
     it('饼图数据：来自 distribution 且过滤掉 0 人的档', async () => {
@@ -118,5 +127,21 @@ describe('ChartPanel 组件', () => {
         expect(pieInstance.dispose).toHaveBeenCalled()
         expect(subjInstance.dispose).toHaveBeenCalled()
         expect(clsInstance.dispose).toHaveBeenCalled()
+    })
+
+    it('热力图：坐标转成 echarts 的 [列,行,值]，visualMap 存在', async () => {
+        mount(ChartPanel)
+        await flushPromises()
+
+        const heat = setOptionMock.mock.calls[4][0]
+        expect(heat.xAxis.data).toEqual(['数学', '物理'])      // 列 = 科目
+        expect(heat.yAxis.data).toEqual(['一班', '二班'])      // 行 = 班级
+        // 后端 [行号,列号,值] → echarts [列号,行号,值]；二班没考物理 → 缺席不补 0
+        expect(heat.series[0].data).toEqual([[0, 0, 85.5], [1, 0, 60], [0, 1, 70]])
+        expect(heat.series[0].type).toBe('heatmap')
+        expect(heat.visualMap).toBeTruthy()
+        // tooltip 闭包：value = [列(科), 行(班), 值]（echarts 约定）
+        expect(heat.tooltip.formatter({ value: [0, 0, 85.5] })).toContain('一班·数学')
+        expect(heat.tooltip.formatter({ value: [0, 1, 70] })).toContain('二班·数学')
     })
 })
