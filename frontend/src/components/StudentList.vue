@@ -47,16 +47,16 @@ export default {
 <style scoped>
 table {
     border-collapse: collapse;
-    background: #ffffff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.82);
+    box-shadow: var(--shadow);
+    border-radius: var(--radius);
     overflow: hidden;
     width: 100%;
     margin-bottom: 16px;
 }
 
 th {
-    background: #3498db;
+    background: var(--grad);
     color: #ffffff;
     padding: 12px 24px;
 }
@@ -68,17 +68,17 @@ td {
 }
 
 tbody tr:hover {
-    background: #eaf4fd;
+    background: rgba(99, 102, 241, 0.08);
 }
 
 .name-link {
-    color: #2c3e50;
+    color: var(--text);
     font-weight: bold;
     text-decoration: none;
-    border-bottom: 1px dashed #7f8c8d;
+    border-bottom: 1px dashed var(--primary);
 }
 
-.name-link:hover { color: #3498db; border-bottom-color: #3498db; }
+.name-link:hover { color: var(--primary); }
 
 .badge {
     display: inline-block;
@@ -87,7 +87,7 @@ tbody tr:hover {
     font-size: 13px;
 }
 
-.badge.pass { background: #d4efdf; color: #1e8449; }
-.badge.fail { background: #fadbd8; color: #c0392b; }
-.badge.none { background: #eaeded; color: #7f8c8d; }
+.badge.pass { background: #dcfce7; color: #15803d; }
+.badge.fail { background: #fee2e2; color: #b91c1c; }
+.badge.none { background: #f1f5f9; color: var(--muted); }
 </style>

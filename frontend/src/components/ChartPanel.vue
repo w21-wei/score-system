@@ -88,7 +88,7 @@ export default {
                 series: [{
                     type: "bar",
                     data: sorted.map(s => Math.round(s.avg * 10) / 10),
-                    itemStyle: { color: "#3498db" },
+                    itemStyle: { color: "#6366f1" },
                     label: { show: true, position: "right", formatter: "{c}" },
                 }],
             });
@@ -104,7 +104,7 @@ export default {
                 series: [{
                     type: "bar",
                     data: stats.map(s => Math.round(s.avg * 10) / 10),
-                    itemStyle: { color: "#27ae60" },
+                    itemStyle: { color: "#10b981" },
                     label: { show: true, position: "top", formatter: "{c}" },
                 }],
             });
@@ -123,7 +123,7 @@ export default {
                 series: [{
                     type: "bar",
                     data: stats.map(s => Math.round(s.avg * 10) / 10),
-                    itemStyle: { color: "#8e44ad" },
+                    itemStyle: { color: "#8b5cf6" },
                     label: { show: true, position: "top", formatter: "{c}" },
                 }],
             });

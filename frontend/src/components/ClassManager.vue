@@ -99,14 +99,17 @@ export default {
 </script>
 
 <style scoped>
-.class-manager { background: #fff; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.class-manager { background: rgba(255,255,255,0.82); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
 .class-manager h2 { margin: 0 0 8px; font-size: 16px; }
 .row { display: flex; gap: 8px; margin-bottom: 8px; }
-.row input { flex: 1; }
-.err { color: #c0392b; }
-.hint { color: #888; }
+.row input { flex: 1; border-radius: 8px; padding: 6px 10px; border: 1px solid #d0d7de; outline: none; }
+.row input:focus { border-color: var(--primary); box-shadow: var(--ring); }
+.row button { padding: 6px 14px; background: var(--grad); color: #fff; }
+.err { color: #dc2626; }
+.hint { color: var(--muted); }
 .class-manager table { border-collapse: collapse; width: 100%; }
-.class-manager th, .class-manager td { border: 1px solid #ddd; padding: 4px 10px; font-size: 14px; text-align: left; }
-.del { color: #c0392b; }
+.class-manager th, .class-manager td { border: 1px solid #e2e8f0; padding: 4px 10px; font-size: 14px; text-align: left; }
+.class-manager th { background: rgba(99, 102, 241, 0.12); }
+.del { color: #dc2626; }
 .del:disabled { color: #bbb; cursor: not-allowed; }
 </style>

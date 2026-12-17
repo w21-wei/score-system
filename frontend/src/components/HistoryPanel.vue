@@ -66,7 +66,7 @@ export default {
                 type: 'line',
                 data: this.scorePoints.map(p => p[1]),
                 smooth: true,
-                itemStyle: { color: '#3498db' },
+                itemStyle: { color: '#6366f1' },
             }],
         });
     },
@@ -78,9 +78,9 @@ export default {
 
 <style scoped>
 .history-panel {
-    background: #eaf4fd;
-    border: 1px solid #3498db;
-    border-radius: 8px;
+    background: rgba(99, 102, 241, 0.07);
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    border-radius: var(--radius);
     padding: 12px 24px;
     margin-top: 16px;
     text-align: left;
@@ -103,8 +103,8 @@ export default {
 .close-btn {
     padding: 4px 16px;
     border: none;
-    border-radius: 4px;
-    background: #3498db;
+    border-radius: 8px;
+    background: var(--grad);
     color: #ffffff;
     cursor: pointer;
 }

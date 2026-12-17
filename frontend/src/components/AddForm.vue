@@ -80,19 +80,22 @@ export default {
 .form input {
     padding: 8px 12px;
     border: 1px solid #d0d7de;
-    border-radius: 6px;
+    border-radius: 8px;
     outline: none;
+    background: rgba(255, 255, 255, 0.85);
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .form input:focus {
-    border-color: #3498db;
+    border-color: var(--primary);
+    box-shadow: var(--ring);
 }
 
 .form button {
     padding: 8px 16px;
     border: none;
-    border-radius: 6px;
-    background: #3498db;
+    border-radius: 10px;
+    background: var(--grad);
     color: #ffffff;
     cursor: pointer;
 }
