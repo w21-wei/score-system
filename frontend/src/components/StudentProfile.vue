@@ -361,6 +361,8 @@ export default {
     text-align: center;
 }
 .score-table th { background: rgba(99, 102, 241, 0.12); }
+.score-table tbody tr:nth-child(even) { background: rgba(99, 102, 241, 0.04); }
+.score-table tbody tr:hover { background: rgba(99, 102, 241, 0.08); }
 
 .add-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
 .del-student-row { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #e2e8f0; }

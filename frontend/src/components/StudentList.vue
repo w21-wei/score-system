@@ -14,7 +14,16 @@
                 <th>状态</th>
             </tr>
         </thead>
-        <tbody>
+        <tbody v-if="students.length === 0">
+            <tr><td colspan="5" class="empty-cell">
+                <div class="empty-state">
+                    <div class="empty-icon">📭</div>
+                    <p class="empty-title">还没有符合条件的学生</p>
+                    <p class="empty-hint">换个筛选条件，或用上方表单添加学生并录成绩</p>
+                </div>
+            </td></tr>
+        </tbody>
+        <tbody v-else>
             <tr v-for="s in students" :key="s.name">
                 <td>
                     <!-- 姓名可点击：打开学生卡片（App 编排弹窗） -->
@@ -67,9 +76,20 @@ td {
     border-top: 1px solid #ecf0f1;
 }
 
+/* 斑马纹：偶数行淡靛蓝（写在 hover 之前，悬停时 hover 覆盖它） */
+tbody tr:nth-child(even) {
+    background: rgba(99, 102, 241, 0.045);
+}
+
 tbody tr:hover {
     background: rgba(99, 102, 241, 0.08);
 }
+
+.empty-cell { padding: 28px 12px; }
+.empty-state { text-align: center; color: var(--muted); }
+.empty-icon { font-size: 34px; margin-bottom: 6px; }
+.empty-title { font-size: 15px; color: var(--text); margin: 0 0 4px; }
+.empty-hint { font-size: 13px; margin: 0; }
 
 .name-link {
     color: var(--text);

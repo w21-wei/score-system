@@ -18,7 +18,15 @@
 
         <main class="content">
             <p v-if="message" class="msg">{{ message }}</p>
-            <p v-if="loading">正在从接口加载数据...</p>
+            <!-- 骨架屏：用灰色占位块 + 流光动画模拟"即将出现的布局"，
+                 比一行文字更稳（页面不跳动），也更有"在干活"的感知。
+                 aria-label 保留文字，读屏软件不受影响。 -->
+            <div v-if="loading" class="skeleton-page" role="status" aria-label="正在从接口加载数据...">
+                <div class="sk sk-form"></div>
+                <div class="sk sk-line"></div>
+                <div class="sk sk-table"></div>
+                <div class="skeleton-caption">正在从接口加载数据...</div>
+            </div>
 
             <template v-if="!loading">
                 <!-- 成绩管理（默认板块）：增删改查 + 筛选排序 + 导出 -->
@@ -528,6 +536,23 @@ button:disabled {
     color: var(--primary);
     font-size: 13px;
 }
+
+/* ---- 骨架屏 ---- */
+.skeleton-page { max-width: 780px; }
+.sk {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #e2e8f0 25%, #f8fafc 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.2s infinite;
+}
+.sk-form { height: 56px; margin-bottom: 14px; }
+.sk-line { height: 40px; margin-bottom: 14px; width: 60%; }
+.sk-table { height: 280px; }
+@keyframes shimmer {
+    from { background-position: 200% 0; }
+    to   { background-position: -200% 0; }
+}
+.skeleton-caption { color: var(--muted); font-size: 13px; margin-top: 10px; }
 
 .search {
     width: 100%;
