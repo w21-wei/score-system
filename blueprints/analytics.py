@@ -1,11 +1,39 @@
 # -*- coding: utf-8 -*-
-"""分析蓝图：全班统计/各科统计/班级对比/分数段分布/排名列。"""
+"""分析蓝图：全班统计/各科统计/班级对比/分数段分布/热力图/排名列。"""
 from flask import Blueprint, jsonify, request
 
 import db
 from helpers import query_students, query_stats
 
 bp = Blueprint("analytics", __name__)
+
+
+@bp.route("/api/stats/heatmap")
+def api_heatmap():
+    """班级×科目 平均分热力图。返回 echarts heatmap 约定的坐标格式：
+    {"classes": [班名...], "subjects": [科名...], "data": [[行号, 列号, 平均分], ...]}
+    INNER JOIN 三连 = 只出"有班级且有成绩"的格子——
+    未分班学生（class_id NULL）被 JOIN classes 自然排除（沿用"未分班不上图"决策），
+    某班某科没人考 → 该组合无聚合行 → 格子缺席（前端留白而非补 0，0 分和没考是两回事）。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT c.name, sub.name, AVG(sc.score)
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id AND s.is_deleted = 0
+        JOIN classes c ON c.id = s.class_id
+        JOIN subjects sub ON sub.id = sc.subject_id
+        GROUP BY c.name, sub.name
+        ORDER BY c.name, sub.name
+    """).fetchall()
+
+    classes, subjects, data = [], [], []
+    for cname, subname, avg in rows:
+        if cname not in classes:
+            classes.append(cname)
+        if subname not in subjects:
+            subjects.append(subname)
+        data.append([classes.index(cname), subjects.index(subname), avg])
+    return jsonify({"classes": classes, "subjects": subjects, "data": data})
 
 
 @bp.route("/api/stats")

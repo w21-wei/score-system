@@ -50,6 +50,7 @@ export const deleteSubject = (id) => fetch(`/api/subjects/${id}`, { method: "DEL
 // ---- 分析与排名 ----
 export const fetchRank = (queryString) => fetch("/api/rank?" + queryString);
 export const fetchDistribution = () => fetch("/api/stats/distribution");
+export const fetchHeatmap = () => fetch("/api/stats/heatmap");
 export const fetchAllStudentsForChart = () => fetch("/api/students?per_page=1000");
 export const fetchStatsSubjects = () => fetch("/api/stats/subjects");
 export const fetchStatsClasses = () => fetch("/api/stats/classes");

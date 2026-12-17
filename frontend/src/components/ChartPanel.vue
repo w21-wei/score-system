@@ -7,6 +7,7 @@
         <div ref="barEl" class="chart bar"></div>
         <div ref="subjEl" class="chart subj"></div>
         <div ref="clsEl" class="chart cls"></div>
+        <div ref="heatEl" class="chart heat"></div>
     </div>
 </template>
 
@@ -16,37 +17,42 @@ import {
     fetchAllStudentsForChart,
     fetchStatsSubjects,
     fetchStatsClasses,
+    fetchHeatmap,
 } from "../api";
 
 export default {
     name: "ChartPanel",
     data() {
-        return { pieChart: null, barChart: null, subjChart: null, clsChart: null };
+        return { pieChart: null, barChart: null, subjChart: null, clsChart: null, heatChart: null };
     },
     async mounted() {
-        // 并行拉五份东西：分布数据 + 全量学生 + 各科统计 + 各班统计 + echarts 模块本身。
+        // 并行拉六份东西：分布数据 + 全量学生 + 各科统计 + 各班统计 + 热力图 + echarts 模块本身。
         // 动态 import() 让 Vite 把 echarts 拆成独立文件：
         // 页面打开时不用下载几百 KB 的图表库，真画图那一刻才去取。
-        const [distRes, stuRes, subRes, clsRes, echarts] = await Promise.all([
+        const [distRes, stuRes, subRes, clsRes, heatRes, echarts] = await Promise.all([
             fetchDistribution(),
             fetchAllStudentsForChart(),
             fetchStatsSubjects(),
             fetchStatsClasses(),
+            fetchHeatmap(),
             import("echarts"),
         ]);
         const dist = await distRes.json();
         const stu = await stuRes.json();
         const sub = await subRes.json();
         const cls = await clsRes.json();
+        const heat = await heatRes.json();
 
         this.pieChart = echarts.init(this.$refs.pieEl);
         this.barChart = echarts.init(this.$refs.barEl);
         this.subjChart = echarts.init(this.$refs.subjEl);
         this.clsChart = echarts.init(this.$refs.clsEl);
+        this.heatChart = echarts.init(this.$refs.heatEl);
         this.renderPie(dist.bands);
         this.renderBar(stu.students.filter(s => s.avg !== null));
         this.renderSubjects(sub.filter(s => s.avg !== null));
         this.renderClasses(cls.filter(c => c.avg !== null));
+        this.renderHeatmap(heat);
     },
     beforeUnmount() {
         // 组件销毁时释放图表实例，防内存泄漏
@@ -54,6 +60,7 @@ export default {
         if (this.barChart) this.barChart.dispose();
         if (this.subjChart) this.subjChart.dispose();
         if (this.clsChart) this.clsChart.dispose();
+        if (this.heatChart) this.heatChart.dispose();
     },
     methods: {
         renderPie(bands) {
@@ -121,6 +128,31 @@ export default {
                 }],
             });
         },
+        renderHeatmap(h) {
+            // 班级×科目 热力图：后端 data 是 [行号(班), 列号(科), 均分]，
+            // echarts heatmap 的坐标约定是 [xIndex, yIndex, value] → 转成 [列, 行]。
+            // visualMap 把分数映射成颜色：红(差)→黄→绿(好)，颜色深浅一眼看出强弱。
+            this.heatChart.setOption({
+                title: { text: "班级×科目 强弱热力图", left: "center", textStyle: { fontSize: 14 } },
+                tooltip: {
+                    position: "top",
+                    formatter: p => `${h.classes[p.value[1]]}·${h.subjects[p.value[0]]}：${p.value[2]} 分`,
+                },
+                grid: { left: 70, right: 60, top: 36, bottom: 50 },
+                xAxis: { type: "category", data: h.subjects, splitArea: { show: true } },
+                yAxis: { type: "category", data: h.classes, splitArea: { show: true } },
+                visualMap: {
+                    min: 40, max: 100, calculable: false, orient: "horizontal",
+                    left: "center", bottom: 0,
+                    inRange: { color: ["#e74c3c", "#f39c12", "#f1c40f", "#2ecc71"] },
+                },
+                series: [{
+                    type: "heatmap",
+                    data: h.data.map(([row, col, avg]) => [col, row, Math.round(avg * 10) / 10]),
+                    label: { show: true },
+                }],
+            });
+        },
     },
 };
 </script>
@@ -132,4 +164,5 @@ export default {
 .bar { flex: 1; min-width: 320px; height: 300px; }
 .subj { flex: 1; min-width: 320px; height: 300px; }
 .cls { flex: 1; min-width: 320px; height: 300px; }
+.heat { flex: 1 1 100%; min-width: 420px; height: 320px; }
 </style>
