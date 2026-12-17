@@ -48,7 +48,7 @@ function installFetchMock({ pages, trash = [] }) {
         }
         if (u === '/api/trash') return jsonResp(trash)
         if (u === '/api/subjects') return jsonResp([{ id: 2, name: '数学', count: 1 }])
-        if (u === '/api/classes') return jsonResp([])
+        if (u === '/api/classes') return jsonResp([{ id: 3, name: '三班', count: 1 }])
         if (u.startsWith('/api/rank')) {
             return jsonResp([{ name: '张三', rank: 1 }, { name: '李四', rank: 2 }])
         }
@@ -181,6 +181,20 @@ describe('App.vue 编排层', () => {
             const rankCalls = calls.filter(c => c.startsWith('/api/rank'))
             expect(rankCalls.some(c => c.includes('subject_id=2'))).toBe(true)
         })
+    })
+
+    it('班内排名：班级筛选联动 rank 请求带 class_id，列头变"三班·排名"', async () => {
+        const calls = installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+
+        await wrapper.find('.class-filter').setValue('3')
+        await vi.waitFor(() => {
+            const rankCalls = calls.filter(c => c.startsWith('/api/rank'))
+            expect(rankCalls.some(c => c.includes('class_id=3'))).toBe(true)
+        })
+        expect(wrapper.vm.currentClassName).toBe('三班')
+        expect(wrapper.text()).toContain('三班·排名')
     })
 
     // ---- 学生卡片操作中枢：点姓名开卡片，成绩+历史并行拉取 ----

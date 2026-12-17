@@ -60,6 +60,7 @@
                     <StudentList
                         :students="students"
                         :current-subject="currentSubjectName"
+                        :rank-scope="currentClassName"
                         :ranks="ranks"
                         @profile="handleProfile"
                     />
@@ -201,6 +202,12 @@ export default {
             const sub = this.subjects.find(s => String(s.id) === String(this.subjectSel));
             return sub ? sub.name : "";
         },
+        // 当前班级筛选对应的班级名（''=全部班级）：排名列头用它说清口径
+        currentClassName() {
+            if (this.classFilter === null || this.classFilter === "" || Number(this.classFilter) === 0) return "";
+            const cls = this.classes.find(c => String(c.id) === String(this.classFilter));
+            return cls ? cls.name : "";
+        },
     },
 
     async mounted() {
@@ -252,6 +259,10 @@ export default {
             const rankParams = new URLSearchParams();
             if (this.subjectSel !== null && this.subjectSel !== "") {
                 rankParams.set("subject_id", this.subjectSel);
+            }
+            // 班级口径与列表一致：选了班 → 班内名次（0=未分班也照传）
+            if (this.classFilter !== null && this.classFilter !== "") {
+                rankParams.set("class_id", this.classFilter);
             }
             try {
                 const res = await fetch("/api/rank?" + rankParams.toString());
