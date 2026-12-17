@@ -95,6 +95,10 @@ cd frontend && npm install && npm run build && cd ..
 python server.py          # http://localhost:5000
 ```
 
+> ⚠️ 上面是**开发模式**（Flask debug 服务器）。真实部署用 WSGI 服务器
+> （Linux: gunicorn / Windows: waitress，入口 `wsgi:application`），
+> 完整步骤、systemd 服务样例与常见坑见 [DEPLOY.md](DEPLOY.md)。
+
 ## 测试
 
 ```bash
