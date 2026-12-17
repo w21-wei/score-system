@@ -1,124 +1,147 @@
-# 学生成绩管理系统（训练项目）
+# 学生成绩管理系统（score-system）
 
-一个贯穿式学习项目：从命令行程序起步，逐步进化为「Python + SQLite + HTML/CSS/JS + Vue」的完整小系统。
-开发全程采用「每轮 3 选 1、小步操作、每步讲解」的互动训练法。
+一个**互动式训练项目**：从命令行程序起步，用「每轮 3 选 1、小步操作、每步讲解」的节奏，
+逐步进化为「Flask + PostgreSQL + Vue 3 + ECharts」的完整全栈小系统——29 个 PR 全部走完
+「分支 → PR → CI 绿 → 合并 → 删分支」的正式流程。
 
-## 功能一览
+[![CI](https://github.com/w21-wei/score-system/actions/workflows/ci.yml/badge.svg)](../../actions)
 
-- 命令行程序：添加学生、录入成绩（含校验）、删除学生、统计视图、平均分筛选（完整 CRUD）
-- 数据存储：SQLite 数据库（主键/外键/UNIQUE/CHECK 约束 + 事务）
-- 后端接口：Flask 提供 REST API（GET 查询 + POST 写入，状态码 201/400/404/409）
-- 网页界面：Vue 3 渲染成绩表格与统计卡片，支持排序、实时搜索、网页表单直接写数据库、**行内编辑修改成绩**（PUT）
-- 软删除回收站：删除 = 移入回收站，可还原、可彻底删除 —— 误删数据可补救
-- 工程化前端：Vite + 单文件组件（`frontend/`），增删改查全部功能已迁移，组件化架构（AddForm/StudentList/TrashPanel）
-- 自动化测试：pytest + 10 个接口测试（test_client + 隔离副本数据库，0.2 秒全量回归）
-- 访问认证：HTTP Basic Auth 全站门卫（before_request 钩子 + 环境变量密码，公网 401 实测通过）
-- 审计历史：score_history 追加式日志表（录入/更新/彻底删除自动留痕）+ 界面历史查询（HistoryPanel 组件）
-- 分页：LIMIT/OFFSET + 服务端搜索 q + 分页信封 + 前端页码控件（防抖 + 页边界自动修正）
-- 导出 Excel：openpyxl 内存生成双工作表（学生成绩 + 变更历史），send_file 附件下载
-- 操作者记录：审计表 operator 列（幂等 ALTER 迁移），登录用户自动写入历史
-- 数据流：浏览器 fetch() ↔ Flask 接口 ↔ SQLite，实时读写，无需手动同步
+## 功能总览
 
-## 如何运行
+- **学生管理**：分页列表（服务端搜索/排序/班级与科目筛选）、新建、软删除回收站（还原/彻底删）、转班
+- **成绩管理**：按（学生，科目）二维记录；行内改分、删单科、卡片内加成绩、一键加新科目（建科+录分两连发）
+- **学生档案卡片**：操作中枢——概要、各科明细、改/删/加、转班、删学生、变更历史（含折线图）
+- **统计分析**：分数段分布环形图、学生/科目/班级平均分柱状图、班级×科目热力图
+- **排名列**：窗口函数 RANK 的真实名次（同分并列跳号），支持科目×班级口径切换
+- **Excel 进出**：模板化批量导入（逐行容错+审计）与双工作表导出
+- **安全**：HTTP Basic Auth 全站门卫、参数白名单防注入、密码走环境变量
+- **审计**：score_history 追加式日志表（who/when/old/new 全留痕）+ 界面查询
 
-### 1. 网页版（生产模式，推荐）
+## 技术栈
 
-```bash
-cd frontend
-npm run build                 # 前端有改动时重新打包（产物在 frontend/dist/）
-python server.py              # 启动：一个端口（5000）同时提供页面和接口
-# 浏览器打开 http://localhost:5000/
-# 局域网设备访问 http://<本机IP>:5000/（server.py 已监听 0.0.0.0）
+| 层 | 技术 |
+|----|------|
+| 后端 | Python 3 / Flask（Blueprint 模块化）/ psycopg2 |
+| 数据库 | PostgreSQL（Neon 云，`DATABASE_URL`）· 本地可回退 SQLite（db.py 双后端） |
+| 前端 | Vue 3（Options API）/ Vite / ECharts（按需动态 import） |
+| 测试 | pytest（90）+ vitest（74）= 164 个，GitHub Actions CI |
+| 工程 | Git（PR 工作流）/ HTTP Basic Auth / openpyxl |
+
+## 架构
+
+```
+浏览器 (Vue 3 SPA, frontend/dist)
+   │  fetch() —— URL 细节只住在 src/api.js
+   ▼
+Flask 单端口 :5000
+├── server.py          薄壳：app 组装 / 门卫钩子(Basic Auth) / 注册蓝图 / 托管前端
+├── helpers.py         公共助手：凭据、审计操作人、学生查询与统计
+└── blueprints/        按资源分册（27 条路由）
+    ├── students.py    学生+回收站   ├── scores.py     成绩+历史
+    ├── taxonomies.py  班级+科目     ├── analytics.py  统计+排名+热力图
+    └── transfer.py    Excel 导入导出
+   │  psycopg2（参数化 SQL，防注入）
+   ▼
+PostgreSQL（Neon 云）/ SQLite（本地回退）—— db.py 双后端自动切换
 ```
 
-开发前端时才需要 Vite 开发服务器：`cd frontend && npm run dev` → http://localhost:5173（带热更新）。
+前端侧：`App.vue`（编排中心）+ 10 个单文件组件 + `api.js`（数据层，组件零 URL）。
 
-### 2. 命令行程序（需要 Python 3）
+## 接口一览（27 条）
+
+**查询（GET）**
+
+| 路由 | 说明 |
+|------|------|
+| `/api/students?page=&per_page=&q=&class_id=&sort=&order=&subject_id=` | 分页学生列表（信封格式） |
+| `/api/students/<name>/scores` | 一人各科成绩（综合固定第一） |
+| `/api/trash` | 回收站清单 |
+| `/api/history/<name>` | 变更历史 |
+| `/api/classes` · `/api/subjects` | 班级/科目清单（带计数） |
+| `/api/stats` · `/api/stats/subjects` · `/api/stats/classes` | 总统计 / 各科 / 各班平均分 |
+| `/api/stats/distribution` | 分数段五档人数（饼图） |
+| `/api/stats/heatmap` | 班级×科目平均分热力图坐标 |
+| `/api/rank?subject_id=&class_id=` | 排名（RANK 窗口函数，同分并列跳号） |
+| `/api/export` | Excel 导出（双工作表） |
+
+**写入（POST/PUT/DELETE）**
+
+| 路由 | 说明 |
+|------|------|
+| `POST /api/students` · `POST /api/scores` | 新建学生 / 加成绩（可选 subject_id） |
+| `PUT /api/scores/<name>` | 改分（可选 subject_id：只动该科） |
+| `PUT /api/students/<name>/class` | 转班（0=未分班） |
+| `DELETE /api/students/<name>` | 软删除 → 回收站 |
+| `POST /api/students/<name>/restore` · `DELETE /api/trash/<name>` | 还原 / 彻底删除 |
+| `DELETE /api/scores/<name>/<subject_id>` | 删单科（审计留痕） |
+| `POST /api/classes` · `DELETE /api/classes/<id>` | 班级管理（班内有人 409 拒删） |
+| `POST /api/subjects` · `DELETE /api/subjects/<id>` | 科目管理（"综合"默认科目禁删） |
+| `POST /api/import` | xlsx 批量导入（multipart，2MB 上限，逐行容错） |
+
+鉴权：除前端静态页外全部走 HTTP Basic Auth（401 + WWW-Authenticate）。
+
+## 快速开始
 
 ```bash
-python main.py
+# 1. 配置（.env，已被 .gitignore 排除）
+DATABASE_URL=postgresql://user:pass@host/db?sslmode=require   # 不配则回退本地 SQLite
+APP_USER=admin
+APP_PASSWORD=你的密码
+
+# 2. 前端打包（产物 frontend/dist，Flask 同端口托管）
+cd frontend && npm install && npm run build && cd ..
+
+# 3. 启动（一个端口同时提供页面和接口）
+python server.py          # http://localhost:5000
 ```
 
-### 3. 质量检查（改代码后必跑）
+## 测试
 
 ```bash
-python -m pytest tests/ -v    # 8 个接口测试，0.2 秒全量回归
+python -m pytest tests/ -m "not slow"   # 日常：只跑快档（79 个）
+python -m pytest tests/                 # 全量 90 个（CI 跑这个）
+cd frontend && npx vitest run           # 前端 74 个
 ```
 
-### 4. 数据安全工具
+- 后端：session 级隔离 schema（`CI_SCHEMA`）+ 每测试一次 TRUNCATE，慢测试打 `slow` 标记分档
+- 前端：vitest + happy-dom，echarts 用 vi.mock 替身（无画布环境）
+- CI：GitHub Actions，`concurrency` 组防并发互踩，每个 PR 全量回归
 
-```bash
-python backup_db.py           # 备份数据库（保留最近 10 份）
-python backup_db.py restore   # 恢复演练
-python recover_student.py 姓名 # 从备份精确救回指定学生
-```
-
-### 5. 已退役方案
-
-- `export_html.py` 生成 `data.js` 静态数据的旧流程：代码保留作教学
-- `web/` CDN 版网页：已删除，完整代码在 Git 历史（`git log -- web/` 可查）
-- ⚠️ 生产提示：`python server.py` 启动时的 Werkzeug 开发服务器警告，指明真实上线应换 gunicorn/waitress 等生产级服务器（局域网自用无碍）
-
-## 技术栈版图
-
-| 层 | 技术 | 已覆盖知识点 |
-|----|------|-------------|
-| 语言 | Python 3 | 基础语法、函数、异常、文件/JSON、sqlite3 |
-| 数据 | SQL | CRUD、约束、JOIN/GROUP BY/AVG/HAVING、事务、防注入 |
-| 后端 | Flask | 路由、jsonify、request、REST 风格、状态码 201/400/404/409、静态托管 |
-| 界面 | HTML/CSS/JS | 表格骨架、盒模型/flex、DOM、事件、排序/筛选 |
-| 框架 | Vue 3 | createApp、响应式、v-for/v-model/@click/:class/v-if/v-else、computed、生命周期 mounted、fetch 异步、props 父传子、单文件组件 .vue |
-| 前端工程 | Node/npm/Vite | package.json、依赖安装、开发代理、HMR 热更新、node_modules 排除 |
-| 工程 | Git | init/commit/branch/merge/log/diff、分支生命周期 |
-| 测试 | pytest | test_client、fixture/monkeypatch/tmp_path、断言、测试隔离（副本数据库） |
-| 审计 | 数据库设计 | append-only 日志表、事务内留痕、id 映射式部分恢复、历史查询接口 |
-| 报表 | openpyxl | 内存生成 xlsx、多工作表、send_file 附件下载、PK 魔数验证 |
-| 排错 | Debug 方法论 | 三层排错武器库，见 [DEBUG_HANDBOOK.md](DEBUG_HANDBOOK.md) |
-
-## 文件结构
+## 目录结构
 
 ```
 score-system/
-├── main.py            # 命令行主程序（CRUD + SQLite）
-├── server.py          # Flask 后端：纯 REST API（6 接口）
-├── backup_db.py       # 数据库备份 / 恢复演练
-├── recover_student.py # 从备份精确救回指定学生（部分恢复 + id 映射）
-├── export_html.py     # （已退役）旧方案脚本，教学保留
-├── frontend/          # ⭐ Vite 工程版前端（组件化，功能完全体）
-│   ├── package.json   #    依赖清单（vue/vite）
-│   ├── vite.config.js #    Vue 插件 + /api 开发代理
-│   ├── index.html     #    挂载点
+├── server.py              # 薄壳：app 组装 + 门卫 + 蓝图注册 + 前端托管
+├── helpers.py             # 凭据 / 审计操作人 / 学生查询与统计
+├── blueprints/            # 5 个资源蓝图（students/scores/taxonomies/analytics/transfer）
+├── db.py                  # PostgreSQL/SQLite 双后端 + schema 迁移 + 审计写入
+├── tests/                 # pytest（test_schema 隔离 + slow 分档）
+├── frontend/
 │   └── src/
-│       ├── main.js    #    应用入口
-│       ├── App.vue    #    根组件（编排：取数/搜索/接口调用）
-│       └── components/
-│           ├── AddForm.vue      # 增：表单（POST）
-│           ├── StudentList.vue  # 查/改：表格 + 行内编辑
-│           └── TrashPanel.vue   # 删：回收站
-├── sql_practice.py    # SQL 练习（SELECT/WHERE/JOIN/排行榜）
-├── sql_concepts.py    # 概念实测脚本（JOIN/WHERE/GROUP BY/AVG/HAVING）
-├── join_compare.py    # INNER JOIN vs LEFT JOIN 对比演示
-├── update_demo.py     # UPDATE + 事务回滚演示
-└── DEBUG_HANDBOOK.md  # 全栈 Debug 手册（7 案例 + 数据安全预案）
+│       ├── api.js         # 数据层：全部后端 URL 只住这里
+│       ├── App.vue        # 根组件（编排 + 全局设计令牌）
+│       ├── styles 令牌    # :root CSS 变量（换肤改一处）
+│       └── components/    # 10 个单文件组件 + __tests__/
+├── REQUIREMENTS.md        # 契约先行文档（每个功能的验收清单）
+├── KNOWLEDGE_MAP.md       # 全程知识点沉淀（29 个 PR 逐条复盘）
+└── DEBUG_HANDBOOK.md      # 全栈 Debug 手册（7 案例 + 数据安全预案）
 ```
 
-## 训练阶段回顾
+## 设计决策速览
 
-1. **第一阶段**：命令行版（Python 基础 + Git 起步）
-2. **第二阶段**：Debug 实战第一轮（语法/运行时/逻辑三案）
-3. **第三阶段**：JSON → SQLite（SQL 主线开启）
-4. **第四阶段**：SQL 概念巩固 + 数据库 Debug 轮（外键/commit/注入三案）
-5. **第五阶段**：前端三件套启动（静态页 → JS 渲染 → CSS 卡片）
-6. **第六阶段**：Python 生成网页数据（技术栈会师）
-7. **第七阶段**：Vue 化（数据绑定/搜索/Debug 两案）+ 全栈手册沉淀
-8. **第八阶段**：Flask 后端接口上线（GET/POST + 网页表单直写数据库，端到端亲手实测）
-9. **第九阶段**：软删除回收站（is_deleted 标记 / trash-restore-purge 接口 / 前端回收站面板 / 数据安全四道防线）
-10. **第十阶段**：网页端 CRUD 完全体（PUT 行内编辑 + backup_db.py 自动备份 + 恢复演练）
-11. **第十一阶段**：Vite 工程化毕业（npm/Vite 脚手架、HMR 热更新、SFC 单文件组件、props/emits 组件通信、完整迁移 + 旧版退役）
-12. **第十二阶段**：部署上线（0.0.0.0 局域网共享、npm run build 生产打包、Flask 托管 dist 单端口生产模式、Werkzeug 警告解读）
-13. **第十三阶段**：自动化测试（pytest 基建、8 个接口测试、隔离副本数据库、抓 bug 实战演示）
-14. **第十四阶段**：公网安全加固（HTTP Basic Auth 全站认证、环境变量密码、云端实测 401/登录通过、测试扩至 10 项）
-15. **第十五阶段**：审计历史（score_history 追加式日志表、三记录点、HistoryPanel 界面、测试扩至 12 项、云端"忘打包"坑复盘）
-16. **第十六阶段**：分页（LIMIT/OFFSET 实战、服务端搜索 q、分页信封、前端页码控件 + 防抖 + 页边界自动修正、测试扩至 14 项）
-17. **第十七阶段**：导出 Excel（openpyxl 内存生成双工作表、send_file 附件下载、PK 魔数测试、测试扩至 15 项）
-18. **第十八阶段**：操作者记录（ALTER TABLE 幂等迁移、登录用户写入审计、HistoryPanel 操作者列）
+| 决策 | 理由 |
+|------|------|
+| 软删除 + 回收站 | 误删可补救；彻底删除才真删，且历史表永不级联清除 |
+| （学生，科目）二元组成绩 | 支持多科；老"每人一条"数据自然兼容为默认科目"综合" |
+| 删除类接口 409 拒删 | 班内有人/科目有分时拒删，防误删有依赖的资源 |
+| ORDER BY 白名单 | 排序字段无法参数化，用户输入永远拼不进 SQL |
+| 列表筛选与 rank 同口径约定 | 0=未分班（IS NULL）在两处接口语义严格一致 |
+| 热力图空格缺席不补 0 | 0 分和"没考"是两回事（INNER JOIN 天然表达缺席） |
+| 组件零 URL | 后端改路由只动 api.js 一处（前后端分层解耦） |
+
+## 训练历程
+
+29 个 PR 的逐条复盘（含踩坑与 Debug 实录）见
+[KNOWLEDGE_MAP.md](KNOWLEDGE_MAP.md)；每个功能的契约与验收清单见
+[REQUIREMENTS.md](REQUIREMENTS.md)；排错方法论见
+[DEBUG_HANDBOOK.md](DEBUG_HANDBOOK.md)。
