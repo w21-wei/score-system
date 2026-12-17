@@ -490,3 +490,27 @@
 - [ ] 科目×班级组合：两参数同时生效
 - [ ] 非法 class_id：400
 - [ ] 前端：选班后列头变"某班·排名"，未选班保持"排名"
+
+## 契约：《班级×科目 热力图》（2026-12-17）
+
+图表分析板块第 5 张图：班级（行）× 科目（列）的平均分热力图，颜色深浅 = 平均分高低，一眼看出哪个班哪科强。
+
+### 后端：新端点 GET /api/stats/heatmap
+
+| 项目 | 约定 |
+|------|------|
+| 请求 | 无参数 |
+| SQL | scores INNER JOIN students(is_deleted=0) INNER JOIN classes INNER JOIN subjects，GROUP BY 班名+科名 取 AVG(score) |
+| 口径 | INNER JOIN = 只出"有班级且有成绩"的格子；未分班学生沿用既有决策不上图；空格子（某班某科没人考）直接缺席 |
+| 返回 | `{"classes": ["一班",...], "subjects": ["数学",...], "data": [[行号,列号,平均分], ...]}`（行列号是 echarts heatmap 的坐标约定） |
+
+### 前端：ChartPanel 第 5 张图
+
+- 热力图 type: "heatmap" + visualMap（颜色映射条：60 分以下是红、60~100 绿色渐变）
+- 动态 import echarts 模式第 5 次复用；dispose 配对释放
+
+### 验收标准（测试场景清单）
+
+- [ ] 聚合正确：两班两科 → 4 格平均分各归各位
+- [ ] 未分班学生不上图；某班某科无人考 → 该格缺席
+- [ ] 前端：数据 → classes/subjects 轴与 data 坐标一致；visualMap 存在
