@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+"""导出升级·统计四表测试。验收场景来自 REQUIREMENTS.md《导出升级——统计四表》。
+覆盖：7 张工作表齐全 / 班级统计口径 / 排名并列跳号 / 热力图矩阵空格留空。"""
+
+import base64
+import io
+
+import pytest
+from openpyxl import load_workbook
+
+import server
+from conftest import clean_tables
+
+CREDS = ("admin", "changeme2026")
+AUTH_HEADER = {
+    "Authorization": "Basic "
+    + base64.b64encode(f"{CREDS[0]}:{CREDS[1]}".encode()).decode()
+}
+
+
+@pytest.fixture()
+def client(test_schema):
+    clean_tables()
+
+    server.app.config["TESTING"] = True
+    with server.app.test_client() as c:
+        orig_open = c.open
+
+        def open_with_auth(*args, **kwargs):
+            headers = kwargs.pop("headers", None) or {}
+            headers.setdefault("Authorization", AUTH_HEADER["Authorization"])
+            return orig_open(*args, headers=headers, **kwargs)
+
+        c.open = open_with_auth
+        yield c
+
+
+def make_student(client, name):
+    return client.post("/api/students", json={"name": name})
+
+
+def make_class(client, name):
+    return client.post("/api/classes", json={"name": name}).get_json()["id"]
+
+
+def make_subject(client, name):
+    return client.post("/api/subjects", json={"name": name}).get_json()["id"]
+
+
+def put_score(client, name, score, subject_id=None):
+    body = {"score": score}
+    if subject_id is not None:
+        body["subject_id"] = subject_id
+    return client.put(f"/api/scores/{name}", json=body)
+
+
+def transfer_to(client, name, class_id):
+    return client.put(f"/api/students/{name}/class", json={"class_id": class_id})
+
+
+def export_wb(client):
+    res = client.get("/api/export")
+    assert res.status_code == 200
+    return load_workbook(io.BytesIO(res.data))
+
+
+def seed(client):
+    """一班：甲(综合90+数学80=均85) 乙(综合90)；二班：丙(综合70)；丁无分未分班。"""
+    c1 = make_class(client, "一班")
+    c2 = make_class(client, "二班")
+    math_id = make_subject(client, "数学")
+    make_student(client, "甲"); transfer_to(client, "甲", c1)
+    make_student(client, "乙"); transfer_to(client, "乙", c1)
+    make_student(client, "丙"); transfer_to(client, "丙", c2)
+    make_student(client, "丁")
+    put_score(client, "甲", 90)
+    put_score(client, "甲", 80, math_id)
+    put_score(client, "乙", 90)
+    put_score(client, "丙", 70)
+    return math_id
+
+
+def test_export_has_seven_sheets(client):
+    seed(client)
+    wb = export_wb(client)
+    assert wb.sheetnames == ["学生成绩", "变更历史", "成绩明细", "班级统计", "科目统计", "排名", "热力图"]
+
+
+def test_class_stats_sheet(client):
+    """班级统计：平均分按成绩条数均——一班 (90+80+90)/3≈86.7；丁（未分班）不上表。"""
+    seed(client)
+    ws = export_wb(client)["班级统计"]
+    rows = list(ws.iter_rows(min_row=2, values_only=True))
+    by_name = {r[0]: (r[1], r[2]) for r in rows}
+    assert by_name["一班"][0] == 2
+    assert round(by_name["一班"][1], 1) == 86.7
+    assert by_name["二班"] == (1, 70)
+    assert "丁" not in by_name
+
+
+def test_rank_sheet_tie_skips(client):
+    """排名表：乙90、甲85、丙70 → 名次 1/2/3；并列场景由 rank 接口测试覆盖，
+    这里验证跳号公式在导出里同样生效（再造一次 90/90/70）。"""
+    seed(client)
+    # 把丙提到 90：乙90、丙90 并列第 1，甲85 是第 3（跳号，不是第 2）
+    zonghe_id = 1
+    put_score(client, "丙", 90, zonghe_id)
+    ws = export_wb(client)["排名"]
+    rows = list(ws.iter_rows(min_row=2, values_only=True))
+    ranks = {r[1]: r[0] for r in rows}
+    assert ranks["乙"] == 1
+    assert ranks["丙"] == 1
+    assert ranks["甲"] == 3
+    # 平均分列：甲 = (90+80)/2
+    avgs = {r[1]: r[2] for r in rows}
+    assert avgs["甲"] == 85
+    assert "丁" not in ranks      # 无成绩不上榜
+
+
+def test_heatmap_sheet_matrix_with_blank(client):
+    """热力图表：矩阵形态（行=班级，列=科目）；一班没考美术 → 该格留空不补 0。"""
+    seed(client)
+    make_subject(client, "美术")
+    art_id = 3   # TRUNCATE RESTART 后：综合1 数学2 美术3
+    c1 = 1
+    put_score(client, "丙", 60, art_id)   # 二班考美术；一班美术没人考
+    ws = export_wb(client)["热力图"]
+    rows = list(ws.iter_rows(values_only=True))
+    header = rows[0]
+    assert header[0] == "班级"
+    assert set(header[1:]) == {"数学", "综合", "美术"} or set(header[1:]) >= {"数学", "综合", "美术"}
+    grid = {r[0]: dict(zip(header[1:], r[1:])) for r in rows[1:]}
+    # 一班数学只有甲的 80（乙的 90 挂在综合科下，不掺进数学）
+    assert grid["一班"]["数学"] == 80
+    assert grid["二班"]["美术"] == 60
+    assert grid["二班"]["数学"] in (None, "")   # 二班没人考数学 → 留空
+    # 一班美术没人考 → 留空（None 或 ""），绝不补 0
+    yiban_art = grid["一班"]["美术"]
+    assert yiban_art in (None, "")
+    assert yiban_art != 0
