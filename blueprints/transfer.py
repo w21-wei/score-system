@@ -55,6 +55,78 @@ def api_export():
     for d_name, d_subject, d_score in detail:
         ws3.append([d_name, d_subject or "综合", d_score])
 
+    # ---- 统计四表：让 Excel 成为离线版"图表分析 + 排名"报告 ----
+    # 口径与对应接口严格一致（班级/科目统计、rank、heatmap 的 SQL 原样照搬），
+    # 同一份指标在网页和 Excel 里必须是同一个数。
+
+    ws4 = wb.create_sheet("班级统计")
+    ws4.append(["班级", "人数", "平均分"])
+    cls_rows = conn.execute("""
+        SELECT c.name, COUNT(DISTINCT s.id), AVG(sc.score)
+        FROM classes c
+        LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        GROUP BY c.id, c.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST
+    """).fetchall()
+    for c_name, c_count, c_avg in cls_rows:
+        ws4.append([c_name, c_count, c_avg])
+
+    ws5 = wb.create_sheet("科目统计")
+    ws5.append(["科目", "成绩条数", "平均分"])
+    sub_rows = conn.execute("""
+        SELECT sub.name, COUNT(sc.id), AVG(sc.score)
+        FROM subjects sub
+        LEFT JOIN scores sc ON sc.subject_id = sub.id
+        GROUP BY sub.id, sub.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST
+    """).fetchall()
+    for s_name, s_count, s_avg in sub_rows:
+        ws5.append([s_name, s_count, s_avg])
+
+    ws6 = wb.create_sheet("排名")
+    ws6.append(["名次", "姓名", "平均分"])
+    # 综合口径（跨科目平均），与 GET /api/rank 缺省行为一致：RANK 并列跳号，
+    # NULLS LAST 防无成绩学生霸占第 1（PG 的 DESC 默认 NULLS FIRST）
+    rank_rows = conn.execute("""
+        SELECT rk, name, avg_score FROM (
+            SELECT s.name AS name,
+                   AVG(sc.score) AS avg_score,
+                   RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
+            FROM students s
+            LEFT JOIN scores sc ON sc.student_id = s.id
+            WHERE s.is_deleted = 0
+            GROUP BY s.id, s.name
+        ) t
+        WHERE avg_score IS NOT NULL
+        ORDER BY rk
+    """).fetchall()
+    for rk, r_name, r_avg in rank_rows:
+        ws6.append([rk, r_name, r_avg])
+
+    ws7 = wb.create_sheet("热力图")
+    # 矩阵形态：首行 = 科目名，首列 = 班级名，格子 = 该班该科平均分。
+    # 空格留空（不补 0）——0 分和没考是两回事，与 /api/stats/heatmap 同一语义
+    heat_rows = conn.execute("""
+        SELECT c.name, sub.name, AVG(sc.score)
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id AND s.is_deleted = 0
+        JOIN classes c ON c.id = s.class_id
+        JOIN subjects sub ON sub.id = sc.subject_id
+        GROUP BY c.name, sub.name
+        ORDER BY c.name, sub.name
+    """).fetchall()
+    classes, subjects = [], []
+    for h_cls, h_sub, _avg in heat_rows:
+        if h_cls not in classes:
+            classes.append(h_cls)
+        if h_sub not in subjects:
+            subjects.append(h_sub)
+    matrix = {(h_cls, h_sub): h_avg for h_cls, h_sub, h_avg in heat_rows}
+    ws7.append(["班级"] + subjects)
+    for c_name in classes:
+        ws7.append([c_name] + [matrix.get((c_name, s), "") for s in subjects])
+
     # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
     buf = io.BytesIO()
     wb.save(buf)
