@@ -127,6 +127,21 @@ def api_export():
     for c_name in classes:
         ws7.append([c_name] + [matrix.get((c_name, s), "") for s in subjects])
 
+    # ---- 第 8 表：全科目一览（界面卡片的 Excel 版） ----
+    # 行=全部在读学生，列=全部科目，格子=真实分数或"未考"。
+    # 这是"录入视图"——与界面卡片的未考显示对齐；统计表（热力图/排名）不受影响
+    ws8 = wb.create_sheet("全科目一览")
+    all_students, _ = query_students(per_page=10 ** 9)          # 全部在读学生（含无成绩的）
+    all_subjects = conn.execute("SELECT id, name FROM subjects ORDER BY id").fetchall()
+    detail_map = {(d_name, d_subject): d_score for d_name, d_subject, d_score in detail}
+
+    ws8.append(["姓名"] + [s_name for _sid, s_name in all_subjects])
+    for stu in all_students:
+        ws8.append(
+            [stu["name"]]
+            + [detail_map.get((stu["name"], s_name), "未考") for _sid, s_name in all_subjects]
+        )
+
     # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
     buf = io.BytesIO()
     wb.save(buf)
