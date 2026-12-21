@@ -31,8 +31,8 @@
                 </td>
                 <td>{{ s.className || '未分班' }}</td>
                 <td>
-                    <!-- 没考显示 0+未考（可直接去卡片改），不再是"暂无" -->
-                    <span v-if="s.avg === null" class="avg-zero">0<span class="zero-tag">未考</span></span>
+                    <!-- 没考显示 0（可直接去卡片改），不再是"暂无" -->
+                    <span v-if="s.avg === null" class="avg-zero">0</span>
                     <span v-else>{{ s.avg.toFixed(1) }}</span>
                 </td>
                 <!-- 排名：ranks 是 App 拉来的 {姓名: 名次} 映射；无成绩的不在映射里 → — -->
@@ -113,9 +113,4 @@ tbody tr:hover {
 .badge.fail { background: #fee2e2; color: #b91c1c; }
 .badge.none { background: #f1f5f9; color: var(--muted); }
 .avg-zero { color: #94a3b8; }
-.zero-tag {
-    display: inline-block; margin-left: 4px; padding: 0 6px;
-    background: #f1f5f9; color: var(--muted);
-    border-radius: 8px; font-size: 11px;
-}
 </style>

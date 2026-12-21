@@ -143,7 +143,7 @@ def test_heatmap_sheet_matrix_with_blank(client):
 
 
 def test_all_subject_matrix_sheet(client):
-    """全科目一览：行=全部学生（含无成绩的丁），列=全部科目，未考写"未考"。"""
+    """全科目一览：行=全部学生（含无成绩的丁），列=全部科目，没考写 0。"""
     seed(client)
     wb = export_wb(client)
     assert wb.sheetnames[-1] == "全科目一览"
@@ -158,6 +158,6 @@ def test_all_subject_matrix_sheet(client):
     assert set(grid) == {"甲", "乙", "丙", "丁"}        # 无成绩的丁也在（录入视图要全覆盖）
     assert grid["甲"]["综合"] == 90
     assert grid["甲"]["数学"] == 80
-    assert grid["乙"]["数学"] == "未考"                 # 乙没考数学
+    assert grid["乙"]["数学"] == 0                      # 乙没考数学 → 0（用户决策：0 就是 0）
     assert grid["丁"]["综合"] == 0                      # 丁有建学生自动挂的综合 0
-    assert grid["丁"]["数学"] == "未考"                 # 丁没考数学 → 未考
+    assert grid["丁"]["数学"] == 0                      # 丁没考数学 → 0

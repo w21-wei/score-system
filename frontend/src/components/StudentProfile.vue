@@ -49,7 +49,7 @@
                                 class="edit-input"
                                 @keyup.enter="saveEdit(sc)"
                             >
-                            <span v-else>{{ sc.score }}<span v-if="sc.isZeroPending" class="zero-tag">未考</span></span>
+                            <span v-else>{{ sc.score }}</span>
                         </td>
                         <td>
                             <template v-if="editingId === sc.subject_id">
@@ -451,9 +451,4 @@ export default {
     font-size: 13px;
 }
 .zero-pending td { color: #94a3b8; }
-.zero-tag {
-    display: inline-block; margin-left: 4px; padding: 0 6px;
-    background: #f1f5f9; color: var(--muted);
-    border-radius: 8px; font-size: 11px;
-}
 </style>
