@@ -122,6 +122,7 @@
                 :student="profileStudent"
                 :scores="profileScores"
                 :records="profileHistory"
+                :load-failed="profileLoadFailed"
                 :classes="classes"
                 :subjects="subjects"
                 @close="profileName = null"
@@ -182,6 +183,7 @@ export default {
             profileStudent: null,   // 列表行对象
             profileScores: [],      // 各科成绩
             profileHistory: [],     // 变更历史
+            profileLoadFailed: false,  // 卡片数据拉取失败 → 卡片显示报错而不是误导性的 0
             page: 1,          // 当前页码
             perPage: 5,       // 每页条数
             total: 0,         // 总人数（信封提供）
@@ -368,12 +370,21 @@ export default {
             this.profileHistory = [];
             this.profileName = name;
             // 并行拉取：Promise.all 同时发两个请求，总耗时 ≈ 最慢的那个
-            const [scoresRes, historyRes] = await Promise.all([
-                fetchStudentScores(name),
-                fetchHistory(name),
-            ]);
-            if (scoresRes.ok) this.profileScores = await scoresRes.json();
-            if (historyRes.ok) this.profileHistory = await historyRes.json();
+            try {
+                const [scoresRes, historyRes] = await Promise.all([
+                    fetchStudentScores(name),
+                    fetchHistory(name),
+                ]);
+                if (!scoresRes.ok || !historyRes.ok) throw new Error("load failed");
+                this.profileScores = await scoresRes.json();
+                this.profileHistory = await historyRes.json();
+            } catch {
+                // 网络断/云库抖：成绩留在空数组 + 立失败标——卡片会显示
+                // "加载失败"而不是把所有科目渲染成误导性的 0
+                this.profileScores = [];
+                this.profileHistory = [];
+                this.profileLoadFailed = true;
+            }
         },
 
         async handleRestore(name) {
