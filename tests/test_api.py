@@ -183,12 +183,14 @@ def test_history_records_add_update(client):
     client.put("/api/scores/测试同学", json={"score": 90})
 
     h = client.get("/api/history/测试同学").get_json()
-    # 倒序：最新的"更新"在前
-    assert [x["action"] for x in h] == ["更新", "录入"]
+    # 倒序：最新的"更新"在前；初始 0 分契约 → 录入(0) → 覆盖更新(0→60) → 更新(60→90)
+    assert [x["action"] for x in h] == ["更新", "更新", "录入"]
     # 更新：旧 60 → 新 90
     assert h[0]["old"] == 60.0 and h[0]["new"] == 90.0
-    # 录入：旧值为空 → 新 60
-    assert h[1]["old"] is None and h[1]["new"] == 60.0
+    # 覆盖更新：旧 0（建学生自动挂） → 新 60
+    assert h[1]["old"] == 0 and h[1]["new"] == 60.0
+    # 录入：旧值为空 → 新 0
+    assert h[2]["old"] is None and h[2]["new"] == 0
     # 时间戳已自动生成
     assert all(x["time"] for x in h)
     # 操作者：来自登录凭据（测试客户端用的是 admin）
@@ -240,7 +242,10 @@ def test_export_excel_includes_class_column(client):
     by_name = {row[0]: row for row in rows[1:]}
     assert by_name["分班生"][1] == "三班"
     assert by_name["无班生"][1] in ("", None)  # 未分班留空
-    assert by_name["分班生"][2:] == (0, None, "暂无成绩")  # 没录成绩的学生
+    # 初始 0 分契约：没改过分的学生 = 综合 0 → 门数 1、平均 0、不及格
+    assert by_name["分班生"][2] == 1
+    assert by_name["分班生"][3] in (0, 0.0)
+    assert by_name["分班生"][4] == "不及格"
     # 第三个工作表"成绩明细"：一行一条成绩，本身就是可导回的模板
     ws3 = wb["成绩明细"]
     tpl = list(ws3.iter_rows(values_only=True))
