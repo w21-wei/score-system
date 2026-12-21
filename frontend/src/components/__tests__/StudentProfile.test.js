@@ -57,20 +57,26 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(summary.find('.badge').classes()).toContain('pass')
     })
 
-    it('各科成绩表逐行渲染，每行有改/删按钮', () => {
+    it('各科成绩表逐行渲染：真实行有改/删，未考行显示 0+未考只有改', () => {
         const wrapper = mountCard()
         const rows = wrapper.findAll('.score-table tbody tr')
-        expect(rows.length).toBe(2)
+        expect(rows.length).toBe(3)                 // subjects 全集：综合/数学/物理
         expect(rows[0].text()).toContain('综合')
         expect(rows[1].text()).toContain('数学')
-        expect(wrapper.findAll('.mini-btn').length).toBeGreaterThanOrEqual(4)  // 每行 改+删
+        expect(rows[2].text()).toContain('物理')
+        expect(rows[2].text()).toContain('0')       // 未考显示 0
+        expect(rows[2].text()).toContain('未考')
+        const pendingButtons = rows[2].findAll('.mini-btn').map(b => b.text())
+        expect(pendingButtons).toEqual(['改'])      // 未考行没有删（数据库没行）
     })
 
-    it('无成绩时：显示占位文案 + 门数 0 + 平均分暂无', () => {
+    it('无成绩时：全部科目显示未考 0 行 + 门数 0 + 平均分暂无', () => {
         const wrapper = mountCard({ scores: [] })
-        expect(wrapper.text()).toContain('暂无成绩记录')
         expect(wrapper.find('.summary').text()).toContain('门数：0 门有成绩')
         expect(wrapper.find('.summary').text()).toContain('平均分：暂无')
+        const rows = wrapper.findAll('.score-table tbody tr')
+        expect(rows.length).toBe(3)                 // 三科都是未考 0 行
+        expect(rows.every(r => r.text().includes('未考'))).toBe(true)
     })
 
     it('加成绩下拉只列还没分的科目（综合/数学有分了，只剩物理）', () => {
@@ -203,6 +209,25 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         const [u3, o3] = global.fetch.mock.calls[2]
         expect(u3).toBe('/api/scores')
         expect(JSON.parse(o3.body)).toEqual({ name: '张三', score: 77, subject_id: 3 })
+        expect(wrapper.emitted('changed')).toBeTruthy()
+    })
+
+    // ---- 未考行直接改（初始 0 显示层） ----
+    it('未考行点改：POST 新建真实成绩行（不是 PUT），发 changed', async () => {
+        const wrapper = mountCard()
+        const row = wrapper.findAll('.score-table tbody tr')[2]  // 物理（未考 0 行）
+        await row.findAll('.mini-btn')[0].trigger('click')       // 点"改"
+
+        const input = row.find('.edit-input')
+        expect(input.element.value).toBe('0')                    // 预填 0
+        await input.setValue('88')
+        await row.findAll('button').find(b => b.text() === '保存').trigger('click')
+        await flushPromises()
+
+        const [url, opts] = global.fetch.mock.calls[0]
+        expect(url).toBe('/api/scores')                          // POST 新建，不是 PUT
+        expect(opts.method).toBe('POST')
+        expect(JSON.parse(opts.body)).toEqual({ name: '张三', score: 88, subject_id: 3 })
         expect(wrapper.emitted('changed')).toBeTruthy()
     })
 
