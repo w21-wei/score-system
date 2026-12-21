@@ -31,6 +31,11 @@
 
             <p v-if="error" class="err">{{ error }}</p>
             <p v-if="successMsg" class="success-msg">✅ {{ successMsg }}</p>
+            <!-- 数据拉取失败：明说失败，绝不拿"未考 0"冒充数据 -->
+            <div v-if="loadFailed" class="load-failed">
+                ⚠ 成绩数据加载失败（网络或服务器暂时不可用）——请关闭卡片后重新打开重试
+            </div>
+            <template v-else>
 
             <!-- 各科成绩：每行 改/删（两段式确认）；没考的科目显示 0+未考，
                  点"改"直接录分（保存时 POST 变成真实成绩行） -->
@@ -90,6 +95,7 @@
                 <button v-if="addMode === 'pick'" class="mini-btn" @click="startNewSubject">＋新科目</button>
                 <button v-else class="mini-btn" @click="backToPick">←选已有</button>
             </div>
+            </template>
 
             <!-- 删学生：两段式确认，进回收站（可恢复） -->
             <div class="del-student-row">
@@ -133,6 +139,7 @@ export default {
         records: { type: Array, default: () => [] },  // 变更历史（HistoryPanel 的 records）
         classes: { type: Array, default: () => [] },  // 转班下拉选项
         subjects: { type: Array, default: () => [] }, // 加成绩下拉的全部科目
+        loadFailed: { type: Boolean, default: false }, // 卡片数据拉取失败 → 显示报错而非误导性 0
     },
     emits: ['close', 'changed'],
     data() {
@@ -176,6 +183,7 @@ export default {
         // 全科目行：真实成绩 + 未考科目（显示 0+未考标，可直接改）。
         // 数据层不造假行——门数/平均分仍按真实成绩算（"没考"≠"考了 0 分"）
         allSubjectRows() {
+            if (this.loadFailed) return [];               // 失败态不渲染任何成绩行
             const byId = new Map(this.scores.map(s => [s.subject_id, s]));
             const rows = this.subjects.map(sub => {
                 const real = byId.get(sub.id);
@@ -443,6 +451,11 @@ export default {
 }
 .new-name-input { width: 96px; }
 .err { color: #dc2626; }
+.load-failed {
+    color: #dc2626; background: #fee2e2;
+    padding: 8px 14px; border-radius: 8px; font-size: 13px;
+    margin: 8px 0;
+}
 .success-msg {
     color: #059669;
     background: #dcfce7;

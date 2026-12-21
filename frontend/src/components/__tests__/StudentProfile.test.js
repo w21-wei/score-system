@@ -247,6 +247,14 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         vi.useRealTimers()
     })
 
+    // ---- 数据加载失败韧性 ----
+    it('loadFailed=true：显示加载失败横幅，不渲染任何成绩行（不用 0 冒充数据）', () => {
+        const wrapper = mountCard({ loadFailed: true })
+        expect(wrapper.text()).toContain('成绩数据加载失败')
+        expect(wrapper.findAll('.score-table tbody tr').length).toBe(0)
+        expect(wrapper.find('.load-failed').exists()).toBe(true)
+    })
+
     // ---- 转班 ----
     it('转班：概要里点转班出下拉，选四班确认后发 PUT，发 changed', async () => {
         const wrapper = mountCard()
