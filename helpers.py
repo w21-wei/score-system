@@ -60,9 +60,12 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="n
         join_sql += " AND sc.subject_id = %s"
         join_params.append(subject_id)
 
-    # 总数：外面包一层子查询，因为 GROUP BY 后每人才是一行
+    # 总数：外面包一层子查询，因为 GROUP BY 后每人才是一行。
+    # ⚠️ 内层必须 GROUP BY s.id：LEFT JOIN scores 后一人有多条成绩行，
+    # 不分组的话 COUNT 数的是（学生×成绩）对数而不是人数——
+    # 初始 0 分 + 多科目上线后此 bug 显形（6 人报 32）
     total = conn.execute(
-        f"SELECT COUNT(*) FROM (SELECT s.id FROM students s {join_sql} {where})",
+        f"SELECT COUNT(*) FROM (SELECT s.id FROM students s {join_sql} {where} GROUP BY s.id)",
         join_params + where_params,
     ).fetchone()[0]
 
