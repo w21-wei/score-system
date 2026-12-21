@@ -34,7 +34,11 @@ def client(test_schema):
 
 
 def make_student(client, name):
-    return client.post("/api/students", json={"name": name})
+    """建学生并剥离自动挂的综合 0（初始 0 分契约）。
+    本文件要构造"只有指定科成绩"的场景，建完删掉那条 0。"""
+    res = client.post("/api/students", json={"name": name})
+    client.delete(f"/api/scores/{name}/1")   # 综合 id 恒为 1（TRUNCATE RESTART IDENTITY）
+    return res
 
 
 def make_class(client, name):

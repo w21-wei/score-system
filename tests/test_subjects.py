@@ -184,11 +184,12 @@ def test_subject_filter_changes_aggregation(client, subject_data):
 
 
 def test_no_subject_filter_aggregates_all(client, subject_data):
-    # 不传 subject_id：甲跨两科 (90+60)/2=75，门数 2（现状回归）
+    # 不传 subject_id：甲 = 数学90 + 物理60 + 初始综合0 → 门数 3，均 (0+90+60)/3=50
+    # （《新学生初始 0 分》契约：建学生自动挂综合 0，是真实成绩行）
     rows = client.get("/api/students?per_page=100").get_json()["students"]
     by = {r["name"]: r for r in rows}
-    assert by["甲生"]["count"] == 2
-    assert by["甲生"]["avg"] == 75
+    assert by["甲生"]["count"] == 3
+    assert by["甲生"]["avg"] == 50
 
 
 def test_subject_filter_combines_with_class(client, subject_data):
@@ -203,7 +204,8 @@ def test_stats_subjects_endpoint(client, subject_data):
     by_name = {s["name"]: s for s in stats}
     assert by_name["数学"]["count"] == 3 and by_name["数学"]["avg"] == 80  # (90+70+80)/3
     assert by_name["物理"]["avg"] == 60
-    # 按平均分降序：数学(80) 在 物理(60) 前；综合(无成绩) 垫底
+    # 按平均分降序：数学(80) 在 物理(60) 前；综合(三条初始 0) 垫底
     order = [s["name"] for s in stats]
     assert order.index("数学") < order.index("物理") < order.index("综合")
-    assert by_name["综合"]["avg"] is None
+    assert by_name["综合"]["count"] == 3          # 甲乙丙各一条初始 0
+    assert by_name["综合"]["avg"] == 0

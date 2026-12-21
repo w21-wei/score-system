@@ -37,6 +37,9 @@ def _add(client, name, score):
     client.post("/api/students", json={"name": name})
     if score is not None:
         client.post("/api/scores", json={"name": name, "score": score})
+    else:
+        # 初始 0 分契约：要构造真"无成绩"学生，剥掉自动挂的综合 0
+        client.delete(f"/api/scores/{name}/1")
 
 
 @pytest.mark.slow
