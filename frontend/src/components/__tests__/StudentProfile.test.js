@@ -57,7 +57,7 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(summary.find('.badge').classes()).toContain('pass')
     })
 
-    it('各科成绩表逐行渲染：真实行有改/删，未考行显示 0+未考只有改', () => {
+    it('各科成绩表逐行渲染：真实行有改/删，未考行只显示 0 且只有改', () => {
         const wrapper = mountCard()
         const rows = wrapper.findAll('.score-table tbody tr')
         expect(rows.length).toBe(3)                 // subjects 全集：综合/数学/物理
@@ -65,18 +65,17 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(rows[1].text()).toContain('数学')
         expect(rows[2].text()).toContain('物理')
         expect(rows[2].text()).toContain('0')       // 未考显示 0
-        expect(rows[2].text()).toContain('未考')
         const pendingButtons = rows[2].findAll('.mini-btn').map(b => b.text())
         expect(pendingButtons).toEqual(['改'])      // 未考行没有删（数据库没行）
     })
 
-    it('无成绩时：全部科目显示未考 0 行 + 门数 0 + 平均分暂无', () => {
+    it('无成绩时：全部科目显示 0 行 + 门数 0 + 平均分暂无', () => {
         const wrapper = mountCard({ scores: [] })
         expect(wrapper.find('.summary').text()).toContain('门数：0 门有成绩')
         expect(wrapper.find('.summary').text()).toContain('平均分：暂无')
         const rows = wrapper.findAll('.score-table tbody tr')
-        expect(rows.length).toBe(3)                 // 三科都是未考 0 行
-        expect(rows.every(r => r.text().includes('未考'))).toBe(true)
+        expect(rows.length).toBe(3)                 // 三科都是 0 行
+        expect(rows.every(r => r.text().includes('0'))).toBe(true)
     })
 
     it('加成绩下拉只列还没分的科目（综合/数学有分了，只剩物理）', () => {

@@ -80,10 +80,10 @@ def seed(client):
     return math_id
 
 
-def test_export_has_seven_sheets(client):
+def test_export_has_eight_sheets(client):
     seed(client)
     wb = export_wb(client)
-    assert wb.sheetnames == ["学生成绩", "变更历史", "成绩明细", "班级统计", "科目统计", "排名", "热力图"]
+    assert wb.sheetnames == ["学生成绩", "变更历史", "成绩明细", "班级统计", "科目统计", "排名", "热力图", "全科目一览"]
 
 
 def test_class_stats_sheet(client):
@@ -114,7 +114,9 @@ def test_rank_sheet_tie_skips(client):
     # 平均分列：甲 = (90+80)/2
     avgs = {r[1]: r[2] for r in rows}
     assert avgs["甲"] == 85
-    assert "丁" not in ranks      # 无成绩不上榜
+    # 初始 0 分契约：丁（API 建的学生）有综合 0 分 → 真实成绩行，上榜垫底第 4
+    assert ranks["丁"] == 4
+    assert avgs["丁"] == 0
 
 
 def test_heatmap_sheet_matrix_with_blank(client):
@@ -138,3 +140,24 @@ def test_heatmap_sheet_matrix_with_blank(client):
     yiban_art = grid["一班"]["美术"]
     assert yiban_art in (None, "")
     assert yiban_art != 0
+
+
+def test_all_subject_matrix_sheet(client):
+    """全科目一览：行=全部学生（含无成绩的丁），列=全部科目，没考写 0。"""
+    seed(client)
+    wb = export_wb(client)
+    assert wb.sheetnames[-1] == "全科目一览"
+    assert len(wb.sheetnames) == 8
+
+    ws = wb["全科目一览"]
+    rows = list(ws.iter_rows(values_only=True))
+    header = rows[0]
+    assert header[0] == "姓名"
+    assert set(header[1:]) == {"综合", "数学"}
+    grid = {r[0]: dict(zip(header[1:], r[1:])) for r in rows[1:]}
+    assert set(grid) == {"甲", "乙", "丙", "丁"}        # 无成绩的丁也在（录入视图要全覆盖）
+    assert grid["甲"]["综合"] == 90
+    assert grid["甲"]["数学"] == 80
+    assert grid["乙"]["数学"] == 0                      # 乙没考数学 → 0（用户决策：0 就是 0）
+    assert grid["丁"]["综合"] == 0                      # 丁有建学生自动挂的综合 0
+    assert grid["丁"]["数学"] == 0                      # 丁没考数学 → 0
