@@ -20,13 +20,16 @@ function mountList(props = {}) {
 
 describe('StudentList 组件（只读）', () => {
     // ---- 渲染 ----
-    it('每个学生渲染一行，平均分保留一位小数，无成绩显示暂无', () => {
+    it('每个学生渲染一行，平均分保留一位小数，没考显示 0+未考', () => {
         const wrapper = mountList()
         const rows = wrapper.findAll('tbody tr')
         expect(rows.length).toBe(3)
         expect(rows[0].text()).toContain('张三')
         expect(rows[0].text()).toContain('88.5')   // toFixed(1) 生效
-        expect(rows[2].text()).toContain('暂无')   // avg=null 显示"暂无"
+        expect(rows[2].text()).toContain('0')      // avg=null 显示 0
+        expect(rows[2].text()).toContain('未考')   // 带未考标
+        // 平均分格里不再是"暂无"（状态徽章的"暂无成绩"语义不同，不在此列）
+        expect(rows[2].find('td:nth-child(3)').text()).not.toContain('暂无')
     })
 
     it('及格/不及格/暂无 三种徽章样式正确', () => {

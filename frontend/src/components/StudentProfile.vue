@@ -31,15 +31,15 @@
 
             <p v-if="error" class="err">{{ error }}</p>
 
-            <!-- 各科成绩：每行 改/删（两段式确认） -->
+            <!-- 各科成绩：每行 改/删（两段式确认）；没考的科目显示 0+未考，
+                 点"改"直接录分（保存时 POST 变成真实成绩行） -->
             <h3>📚 各科成绩</h3>
-            <p v-if="scores.length === 0">暂无成绩记录</p>
-            <table v-else class="score-table">
+            <table class="score-table">
                 <thead>
                     <tr><th>科目</th><th>分数</th><th>操作</th></tr>
                 </thead>
                 <tbody>
-                    <tr v-for="sc in scores" :key="sc.subject_id">
+                    <tr v-for="sc in allSubjectRows" :key="sc.subject_id" :class="{ 'zero-pending': sc.isZeroPending }">
                         <td>{{ sc.subject }}</td>
                         <td>
                             <input
@@ -48,7 +48,7 @@
                                 class="edit-input"
                                 @keyup.enter="saveEdit(sc)"
                             >
-                            <span v-else>{{ sc.score }}</span>
+                            <span v-else>{{ sc.score }}<span v-if="sc.isZeroPending" class="zero-tag">未考</span></span>
                         </td>
                         <td>
                             <template v-if="editingId === sc.subject_id">
@@ -61,7 +61,8 @@
                             </template>
                             <template v-else>
                                 <button class="mini-btn" @click="startEdit(sc)">改</button>
-                                <button class="mini-btn del-text" @click="confirmDelId = sc.subject_id">删</button>
+                                <!-- 未考行数据库里没这一行，没有可删的东西，只有改 -->
+                                <button v-if="!sc.isZeroPending" class="mini-btn del-text" @click="confirmDelId = sc.subject_id">删</button>
                             </template>
                         </td>
                     </tr>
@@ -169,6 +170,23 @@ export default {
             if (this.addVal === "") return false;
             return this.addMode === "new" ? this.addNewName !== "" : !!this.addSubjectId;
         },
+        // 全科目行：真实成绩 + 未考科目（显示 0+未考标，可直接改）。
+        // 数据层不造假行——门数/平均分仍按真实成绩算（"没考"≠"考了 0 分"）
+        allSubjectRows() {
+            const byId = new Map(this.scores.map(s => [s.subject_id, s]));
+            const rows = this.subjects.map(sub => {
+                const real = byId.get(sub.id);
+                if (real) return { ...real, isZeroPending: false };
+                return { subject_id: sub.id, subject: sub.name, score: 0, isZeroPending: true };
+            });
+            // 兜底：不在科目清单里的历史行（如科目被删后的孤儿行）补在末尾
+            this.scores.forEach(s => {
+                if (!rows.some(r => r.subject_id === s.subject_id)) {
+                    rows.push({ ...s, isZeroPending: false });
+                }
+            });
+            return rows;
+        },
     },
     methods: {
         ok(result) {
@@ -192,7 +210,11 @@ export default {
                 this.error = "请输入 0~100 的数字成绩";
                 return;
             }
-            const res = await updateScore(this.student.name, { score: score, subject_id: sc.subject_id });
+            // 未考行（数据库没有行）→ POST 新建（后端同科覆盖语义）；
+            // 真实行 → PUT 原地改
+            const res = sc.isZeroPending
+                ? await postScore({ name: this.student.name, score: score, subject_id: sc.subject_id })
+                : await updateScore(this.student.name, { score: score, subject_id: sc.subject_id });
             const data = await res.json();
             if (!res.ok) {
                 this.error = data.error || "修改失败";
@@ -401,4 +423,10 @@ export default {
 }
 .new-name-input { width: 96px; }
 .err { color: #dc2626; }
+.zero-pending td { color: #94a3b8; }
+.zero-tag {
+    display: inline-block; margin-left: 4px; padding: 0 6px;
+    background: #f1f5f9; color: var(--muted);
+    border-radius: 8px; font-size: 11px;
+}
 </style>
