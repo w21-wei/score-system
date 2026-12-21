@@ -30,6 +30,7 @@
             </div>
 
             <p v-if="error" class="err">{{ error }}</p>
+            <p v-if="successMsg" class="success-msg">✅ {{ successMsg }}</p>
 
             <!-- 各科成绩：每行 改/删（两段式确认）；没考的科目显示 0+未考，
                  点"改"直接录分（保存时 POST 变成真实成绩行） -->
@@ -147,6 +148,8 @@ export default {
             transferClassId: 0,    // 转班目标（0=未分班）
             confirmDelStudent: false, // 两段式：删学生确认
             error: "",
+            successMsg: "",   // 成功提示气泡（2.5 秒自动消失）
+            successTimer: null,
         };
     },
     computed: {
@@ -194,6 +197,12 @@ export default {
             this.$emit("changed");  // App 重拉列表 + 重喂卡片数据
             return result;
         },
+        // 成功气泡：绿色短提示，2.5 秒后自动消失；连续操作重置计时器
+        showSuccess(msg) {
+            this.successMsg = msg;
+            clearTimeout(this.successTimer);
+            this.successTimer = setTimeout(() => { this.successMsg = ""; }, 2500);
+        },
         // ---- 改分 ----
         startEdit(sc) {
             this.editingId = sc.subject_id;
@@ -222,6 +231,7 @@ export default {
             }
             this.cancelEdit();
             this.ok();
+            this.showSuccess(`成绩已保存：${sc.subject} ${score} 分`);
         },
         // ---- 删单科（两段式） ----
         async doDeleteScore(sc) {
@@ -233,6 +243,7 @@ export default {
                 return;
             }
             this.ok();
+            this.showSuccess(`${sc.subject} 成绩已删除`);
         },
         // ---- 加成绩 ----
         async addScore() {
@@ -255,6 +266,7 @@ export default {
             this.addSubjectId = "";
             this.addVal = "";
             this.ok();
+            this.showSuccess(`成绩已添加：${this.subjectNameOf(this.addSubjectId)} ${score} 分`);
         },
         // ---- 加成绩（new 模式）：两连发：建科目 → 加成绩 ----
         async addScoreNewSubject(score) {
@@ -294,6 +306,7 @@ export default {
             this.addVal = "";
             this.addMode = "pick";
             this.ok();
+            this.showSuccess(`成绩已添加：${this.addNewName} ${score} 分`);
         },
         // ---- 加成绩模式切换 ----
         startNewSubject() {
@@ -305,6 +318,13 @@ export default {
             this.addMode = "pick";
             this.addNewName = "";
             this.error = "";
+        },
+        subjectNameOf(subjectId) {
+            const s = this.subjects.find(x => String(x.id) === String(subjectId));
+            return s ? s.name : "科目";
+        },
+        beforeUnmount() {
+            clearTimeout(this.successTimer);   // 防止组件销毁后定时器摸已卸载的组件
         },
         // ---- 转班 ----
         startTransfer() {
@@ -423,6 +443,13 @@ export default {
 }
 .new-name-input { width: 96px; }
 .err { color: #dc2626; }
+.success-msg {
+    color: #059669;
+    background: #dcfce7;
+    padding: 4px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+}
 .zero-pending td { color: #94a3b8; }
 .zero-tag {
     display: inline-block; margin-left: 4px; padding: 0 6px;

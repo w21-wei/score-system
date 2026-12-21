@@ -231,6 +231,23 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(wrapper.emitted('changed')).toBeTruthy()
     })
 
+    // ---- 保存成功提示 ----
+    it('改分保存成功：显示绿色成功气泡，2.5 秒后自动消失', async () => {
+        vi.useFakeTimers()
+        const wrapper = mountCard()
+        const row = wrapper.findAll('.score-table tbody tr')[1]  // 数学行
+        await row.findAll('.mini-btn')[0].trigger('click')
+        await row.find('.edit-input').setValue('95')
+        await row.findAll('button').find(b => b.text() === '保存').trigger('click')
+        await vi.advanceTimersByTimeAsync(0)                      // 让 promise 微任务落地
+
+        expect(wrapper.text()).toContain('成绩已保存：数学 95 分')
+
+        await vi.advanceTimersByTimeAsync(2500)                   // 快进 2.5 秒
+        expect(wrapper.text()).not.toContain('成绩已保存')
+        vi.useRealTimers()
+    })
+
     // ---- 转班 ----
     it('转班：概要里点转班出下拉，选四班确认后发 PUT，发 changed', async () => {
         const wrapper = mountCard()
