@@ -166,12 +166,29 @@ def api_add_score():
             "SELECT id, name FROM subjects WHERE name = '综合'"
         ).fetchone()
 
+    # 同科覆盖（upsert）：该 (学生, 科目) 已有分（如建学生时的初始 0）
+    # → 删旧插新，审计"更新 旧值→新值"；没有 → 照旧"录入"。
+    # 彻底消灭同科重复行（旧行为是盲插入，会出现两条"综合"）。
+    prev = conn.execute(
+        "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
+        (row[0], subject_id),
+    ).fetchone()
+    if prev:
+        old_score = prev[0]
+        db.record_history(conn, name, "更新", old_score, score, get_operator(),
+                          new_label=subject_name)
+        conn.execute(
+            "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
+            (row[0], subject_id),
+        )
+    else:
+        old_score = None
+        db.record_history(conn, name, "录入", None, score, get_operator(),
+                          new_label=subject_name)
     conn.execute(
         "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
         (row[0], score, subject_id),
     )
-    # 审计：录入（旧值为空 → 新成绩），label 带上科目名
-    db.record_history(conn, name, "录入", None, score, get_operator(),
-                      new_label=subject_name)
     conn.commit()
-    return jsonify({"message": f"{name} 的新成绩：{score}（{subject_name}）"}), 201
+    verb = "覆盖更新" if prev else "录入"
+    return jsonify({"message": f"{name} 的{subject_name}成绩{verb}：{score}"}), 201

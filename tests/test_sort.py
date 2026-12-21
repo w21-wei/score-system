@@ -47,6 +47,12 @@ def add_scored_student(client, name, scores):
         client.post("/api/scores", json={"name": name, "score": s})
 
 
+def strip_zero(client, name):
+    """剥离建学生自动挂的综合 0（《新学生初始 0 分》契约）——
+    本文件要构造"无成绩"场景（NULLS LAST 的验证对象）。"""
+    client.delete(f"/api/scores/{name}/1")
+
+
 def names_of(client, query=""):
     rows = client.get(f"/api/students?per_page=100{query}").get_json()["students"]
     return [r["name"] for r in rows]
@@ -59,6 +65,7 @@ def graded(client):
     add_scored_student(client, "学生B", [70])
     add_scored_student(client, "学生C", [55])
     client.post("/api/students", json={"name": "无成绩生"})
+    strip_zero(client, "无成绩生")
     return client
 
 
@@ -77,8 +84,9 @@ def test_sort_avg_asc_nulls_still_last(graded):
 
 
 def test_sort_count_desc(client, graded):
-    # 学生A 录两门 → count=2，排最前；并列和 NULL 的内部次序 SQL 不保证 → 用集合断言
-    client.post("/api/scores", json={"name": "学生A", "score": 85})
+    # 学生A 录第二门（数学）→ count=2，排最前；并列和 NULL 的内部次序 SQL 不保证 → 用集合断言
+    math_id = client.post("/api/subjects", json={"name": "数学"}).get_json()["id"]
+    client.post("/api/scores", json={"name": "学生A", "score": 85, "subject_id": math_id})
     names = names_of(client, "&sort=count&order=desc")
     assert names[0] == "学生A"
     assert set(names[-2:]) == {"种子乙", "无成绩生"}

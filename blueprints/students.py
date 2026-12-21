@@ -190,8 +190,24 @@ def api_add_student():
         "INSERT INTO students (name, class_id) VALUES (%s, %s)",
         (name, raw_class or None),
     )
+    # 初始 0 分（契约《新学生初始 0 分》）：挂一条综合 0，让"加学生"之后
+    # 只需要"改"而不需要先"加"。审计记"录入 0"，0 分是真实成绩行
+    # （门数 1、平均分 0、状态不及格）。
+    zonghe = conn.execute(
+        "SELECT id, name FROM subjects WHERE name = '综合'"
+    ).fetchone()
+    if zonghe:
+        sid = conn.execute(
+            "SELECT id FROM students WHERE name = %s", (name,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
+            (sid, 0, zonghe[0]),
+        )
+        db.record_history(conn, name, "录入", None, 0, get_operator(),
+                          new_label=zonghe[1])
     conn.commit()
-    return jsonify({"message": f"已添加学生：{name}"}), 201  # Created
+    return jsonify({"message": f"已添加学生：{name}（综合初始 0 分）"}), 201  # Created
 
 
 @bp.route("/api/students/<name>/class", methods=["PUT"])
