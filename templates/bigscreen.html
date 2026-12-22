@@ -43,6 +43,12 @@
   th { color: #a5b4fc; font-weight: normal; }
   .empty { color: #475569; }
   .err { color: #f87171; font-size: 18px; text-align: center; padding: 20px; }
+  /* 分数段分布色条 */
+  .band-row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .band-label { width: 150px; font-size: 19px; text-align: right; }
+  .band-track { flex: 1; background: rgba(148,163,184,0.15); border-radius: 10px; height: 30px; overflow: hidden; }
+  .band-fill { height: 100%; border-radius: 10px; transition: width 0.8s ease; }
+  .band-count { width: 80px; font-size: 21px; }
 </style>
 </head>
 <body>
@@ -91,10 +97,34 @@ function render(data) {
     ? `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
     : '<div class="empty">暂无数据</div>';
 
+  // 各科平均分排行（横向条，与班级排名同款画法）
+  const subs = data.subjects.filter(s => s.avg !== null);
+  const subMax = Math.max(...subs.map(s => s.avg), 1);
+  let subjHtml = subs.map(s => `
+    <div class="bar-row">
+      <div class="bar-name">${s.name}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(s.avg / subMax * 100).toFixed(0)}%; background:linear-gradient(90deg,#10b981,#059669)"></div></div>
+      <div class="bar-val">${s.avg.toFixed(1)}</div>
+      <div class="bar-count">${s.count} 条</div>
+    </div>`).join("");
+  if (!subs.length) subjHtml = '<div class="empty">暂无数据</div>';
+
+  // 分数段分布（色条：红→绿，与热力图同色系）
+  const bandColors = { "不及格(<60)": "#ef4444", "及格(60-69)": "#f59e0b", "中等(70-79)": "#eab308", "良好(80-89)": "#84cc16", "优秀(90-100)": "#22c55e", "暂无成绩": "#475569" };
+  const totalBands = data.bands.reduce((a, b) => a + b.count, 0) || 1;
+  let bandHtml = data.bands.map(b => `
+    <div class="band-row">
+      <div class="band-label">${b.label}</div>
+      <div class="band-track"><div class="band-fill" style="width:${(b.count / totalBands * 100).toFixed(0)}%; background:${bandColors[b.label]}"></div></div>
+      <div class="band-count">${b.count} 人</div>
+    </div>`).join("");
+
   el.innerHTML = `
     <div class="grid">
       <div class="card"><h2>🏆 班级平均分排名</h2>${rankHtml}</div>
       <div class="card"><h2>🔥 班级×科目 热力图</h2>${heatHtml}</div>
+      <div class="card"><h2>📚 各科平均分排行</h2>${subjHtml}</div>
+      <div class="card"><h2>🎯 分数段分布</h2>${bandHtml}</div>
     </div>`;
   document.getElementById("updated").textContent = new Date().toLocaleTimeString("zh-CN");
 }

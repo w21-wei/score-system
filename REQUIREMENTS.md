@@ -557,6 +557,21 @@
 - [ ] 无凭据访问 /api/students → 仍然 401（私有面纹丝不动）
 - [ ] summary 里查不到任何学生姓名（只有班级名和聚合数字）
 
+## 契约：《大屏扩充——各科排行 + 分数段分布》（2026-12-22）
+
+大屏从 2 张卡扩到 4 张：新增**各科平均分排行**（横向条）与**分数段分布**（色条）。
+`/api/public/summary` 增加 `subjects` 与 `bands` 字段。
+
+### 同源化（继续单源原则）
+
+科目统计/分数段分布的 SQL 从 analytics 路由抽进 helpers（`query_subject_stats` /
+`query_distribution`），登录接口与大屏共用——同源验证测试覆盖到这四个统计端点。
+
+### 验收标准（测试场景清单）
+
+- [ ] summary 含 subjects 与 bands，且查不到任何学生姓名
+- [ ] subjects/bands 与登录版 /api/stats/subjects、/api/stats/distribution 输出逐字段一致
+
 ## 契约：《班级×科目 热力图》（2026-12-17）
 
 图表分析板块第 5 张图：班级（行）× 科目（列）的平均分热力图，颜色深浅 = 平均分高低，一眼看出哪个班哪科强。
