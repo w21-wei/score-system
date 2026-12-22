@@ -54,7 +54,7 @@
                                 class="edit-input"
                                 @keyup.enter="saveEdit(sc)"
                             >
-                            <span v-else>{{ sc.score }}</span>
+                            <span v-else>{{ sc.score }}<span v-if="sc.class_rank" class="rank-badge">班内第{{ sc.class_rank }}</span></span>
                         </td>
                         <td>
                             <template v-if="editingId === sc.subject_id">
@@ -464,4 +464,9 @@ export default {
     font-size: 13px;
 }
 .zero-pending td { color: #94a3b8; }
+.rank-badge {
+    display: inline-block; margin-left: 6px; padding: 0 6px;
+    background: #f1f5f9; color: var(--muted);
+    border-radius: 8px; font-size: 11px;
+}
 </style>

@@ -134,24 +134,33 @@ def api_purge_student(name):
 
 @bp.route("/api/students/<name>/scores")
 def api_student_scores(name):
-    """一人各科成绩明细（档案弹窗用）：综合固定第一，其余按科目名排序。
+    """一人各科成绩明细（档案弹窗用）：综合固定第一，其余按科目名排序；
+    每行带 class_rank = 该科在本班的 RANK 名次（PARTITION BY 科目, 班级——
+    未分班的 NULL 自成一组；同分并列同名次；回收站学生不参与分区）。
     学生不存在或已进回收站 → 404。"""
     conn = db.get_conn()
     stu = conn.execute(
-        "SELECT id FROM students WHERE name = %s AND is_deleted = 0", (name,)
+        "SELECT id, class_id FROM students WHERE name = %s AND is_deleted = 0", (name,)
     ).fetchone()
     if stu is None:
         return jsonify({"error": f"学生 {name} 不存在"}), 404
     rows = conn.execute("""
-        SELECT sub.id, sub.name, sc.score
+        SELECT sub.id, sub.name, sc.score, r.rk
         FROM scores sc
         JOIN subjects sub ON sub.id = sc.subject_id
+        LEFT JOIN (
+            SELECT sc2.student_id, sc2.subject_id,
+                   RANK() OVER (PARTITION BY sc2.subject_id, s2.class_id
+                                ORDER BY sc2.score DESC) AS rk
+            FROM scores sc2
+            JOIN students s2 ON s2.id = sc2.student_id AND s2.is_deleted = 0
+        ) r ON r.student_id = sc.student_id AND r.subject_id = sc.subject_id
         WHERE sc.student_id = %s
         ORDER BY (sub.name = '综合') DESC, sub.name
     """, (stu[0],)).fetchall()
     return jsonify([
-        {"subject_id": sid, "subject": sname, "score": score}
-        for sid, sname, score in rows
+        {"subject_id": sid, "subject": sname, "score": score, "class_rank": rk}
+        for sid, sname, score, rk in rows
     ])
 
 

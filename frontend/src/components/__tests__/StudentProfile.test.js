@@ -255,6 +255,18 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(wrapper.find('.load-failed').exists()).toBe(true)
     })
 
+    // ---- 班内排名徽章 ----
+    it('真实行带 class_rank 时显示"班内第N"徽章，未考行/无名次不显示', () => {
+        const scored = [
+            { subject_id: 1, subject: '综合', score: 80, class_rank: 1 },
+            { subject_id: 2, subject: '数学', score: 90 },   // 无名次（如未分班旧数据）
+        ]
+        const wrapper = mountCard({ scores: scored })
+        const rows = wrapper.findAll('.score-table tbody tr')
+        expect(rows[0].text()).toContain('班内第1')
+        expect(rows[1].text()).not.toContain('班内第')
+    })
+
     // ---- 转班 ----
     it('转班：概要里点转班出下拉，选四班确认后发 PUT，发 changed', async () => {
         const wrapper = mountCard()
