@@ -69,6 +69,29 @@ def test_public_summary_no_auth_and_no_student_names(client):
     assert data["heatmap"]["data"] == [[0, 0, 0]]
 
 
+def test_summary_expanded_fields(client):
+    """扩充字段：summary 含 subjects 与 bands，且与登录版端点逐字段一致。"""
+    cid = client.post("/api/classes", json={"name": "三班"}).get_json()["id"]
+    client.post("/api/students", json={"name": "甲"})
+    client.put("/api/students/甲/class", json={"class_id": cid})
+    client.post("/api/scores", json={"name": "甲", "score": 88})
+
+    res = client.get("/api/public/summary", headers={"Authorization": ""})
+    assert res.status_code == 200
+    body = res.get_data(as_text=True)
+    assert "甲" not in body                            # 扩充后依旧无学生姓名
+
+    data = res.get_json()
+    assert [s["name"] for s in data["subjects"]] == ["综合"]
+    assert data["subjects"][0]["avg"] == 88
+    assert data["bands"][0]["key"] == "fail"           # 甲 88 分在良好档；fail 档 0 人
+    assert sum(b["count"] for b in data["bands"]) == 1
+
+    # 同源验证：与登录版端点逐字段一致
+    assert data["subjects"] == client.get("/api/stats/subjects").get_json()
+    assert data["bands"] == client.get("/api/stats/distribution").get_json()["bands"]
+
+
 def test_private_routes_still_require_auth(client):
     """私有面纹丝不动：无凭据访问学生接口 → 401。"""
     for url in ("/api/students", "/api/trash", "/api/export"):

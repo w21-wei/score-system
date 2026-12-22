@@ -8,16 +8,19 @@
 
 from flask import Blueprint, jsonify
 
-from helpers import query_class_stats, query_heatmap
+from helpers import (query_class_stats, query_distribution, query_heatmap,
+                     query_subject_stats)
 
 bp = Blueprint("public", __name__)
 
 
 @bp.route("/api/public/summary")
 def api_public_summary():
-    """大屏数据：班级排名 + 热力图（纯聚合，无学生明细）。
+    """大屏数据：班级排名 + 热力图 + 各科排行 + 分数段分布（纯聚合，无学生明细）。
     故意不返回 students 列表——公开面上每一个字段都必须是"可以贴墙上"的。"""
     return jsonify({
         "classes": query_class_stats(),
         "heatmap": query_heatmap(),
+        "subjects": query_subject_stats(),
+        "bands": query_distribution()["bands"],
     })

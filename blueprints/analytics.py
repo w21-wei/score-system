@@ -3,7 +3,8 @@
 from flask import Blueprint, jsonify, request
 
 import db
-from helpers import query_class_stats, query_heatmap, query_students, query_stats
+from helpers import (query_class_stats, query_distribution, query_heatmap,
+                     query_students, query_stats, query_subject_stats)
 
 bp = Blueprint("analytics", __name__)
 
@@ -28,17 +29,7 @@ def api_stats():
 @bp.route("/api/stats/subjects")
 def api_stats_subjects():
     """各科平均分对比（柱状图数据）：每科的成绩条数和平均分，按平均分降序。"""
-    conn = db.get_conn()
-    rows = conn.execute("""
-        SELECT sub.id, sub.name, COUNT(sc.id), AVG(sc.score)
-        FROM subjects sub
-        LEFT JOIN scores sc ON sc.subject_id = sub.id
-        GROUP BY sub.id, sub.name
-        ORDER BY AVG(sc.score) DESC NULLS LAST
-    """).fetchall()
-    return jsonify([
-        {"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows
-    ])
+    return jsonify(query_subject_stats())
 
 
 @bp.route("/api/stats/classes")
@@ -53,38 +44,7 @@ def api_stats_classes():
 def api_distribution():
     """分数段分布：按每个学生的平均分切五档，返回各档人数（饼图数据）。
     SQL 条件聚合：CASE WHEN 在数据库里就地分档，不在 Python 里循环。"""
-    conn = db.get_conn()
-    cur = conn.execute(
-        """
-        SELECT
-            CASE
-                WHEN AVG(sc.score) IS NULL            THEN 'none'
-                WHEN AVG(sc.score) < 60               THEN 'fail'
-                WHEN AVG(sc.score) < 70               THEN 's60'
-                WHEN AVG(sc.score) < 80               THEN 's70'
-                WHEN AVG(sc.score) < 90               THEN 's80'
-                ELSE                                       's90'
-            END AS band,
-            COUNT(*)
-        FROM students s
-        LEFT JOIN scores sc ON sc.student_id = s.id
-        WHERE s.is_deleted = 0
-        GROUP BY s.id, s.name
-        """
-    )
-    counts = {"none": 0, "fail": 0, "s60": 0, "s70": 0, "s80": 0, "s90": 0}
-    for band, n in cur.fetchall():
-        counts[band] += n   # 累加：同档多名学生（GROUP BY 按人分组，不是按档）
-    return jsonify({
-        "bands": [
-            {"key": "fail", "label": "不及格(<60)", "count": counts["fail"]},
-            {"key": "s60",  "label": "及格(60-69)", "count": counts["s60"]},
-            {"key": "s70",  "label": "中等(70-79)", "count": counts["s70"]},
-            {"key": "s80",  "label": "良好(80-89)", "count": counts["s80"]},
-            {"key": "s90",  "label": "优秀(90-100)", "count": counts["s90"]},
-            {"key": "none", "label": "暂无成绩",     "count": counts["none"]},
-        ]
-    })
+    return jsonify(query_distribution())
 
 
 

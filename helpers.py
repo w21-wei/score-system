@@ -154,3 +154,52 @@ def query_heatmap():
             subjects.append(subname)
         data.append([classes.index(cname), subjects.index(subname), avg])
     return {"classes": classes, "subjects": subjects, "data": data}
+
+
+def query_subject_stats():
+    """各科平均分统计（公开大屏与 /api/stats/subjects 共用同一份 SQL）：
+    每科的成绩条数和平均分，按平均分降序（没成绩的科目垫底）。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT sub.id, sub.name, COUNT(sc.id), AVG(sc.score)
+        FROM subjects sub
+        LEFT JOIN scores sc ON sc.subject_id = sub.id
+        GROUP BY sub.id, sub.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST
+    """).fetchall()
+    return [{"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows]
+
+
+def query_distribution():
+    """分数段分布（公开大屏与 /api/stats/distribution 共用同一份 SQL）：
+    按每个学生的平均分切五档，返回各档人数（含"暂无成绩"档）。"""
+    conn = db.get_conn()
+    cur = conn.execute("""
+        SELECT
+            CASE
+                WHEN AVG(sc.score) IS NULL            THEN 'none'
+                WHEN AVG(sc.score) < 60               THEN 'fail'
+                WHEN AVG(sc.score) < 70               THEN 's60'
+                WHEN AVG(sc.score) < 80               THEN 's70'
+                WHEN AVG(sc.score) < 90               THEN 's80'
+                ELSE                                       's90'
+            END AS band,
+            COUNT(*)
+        FROM students s
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        WHERE s.is_deleted = 0
+        GROUP BY s.id, s.name
+    """)
+    counts = {"none": 0, "fail": 0, "s60": 0, "s70": 0, "s80": 0, "s90": 0}
+    for band, n in cur.fetchall():
+        counts[band] += n   # 累加：同档多名学生（GROUP BY 按人分组，不是按档）
+    return {
+        "bands": [
+            {"key": "fail", "label": "不及格(<60)", "count": counts["fail"]},
+            {"key": "s60",  "label": "及格(60-69)", "count": counts["s60"]},
+            {"key": "s70",  "label": "中等(70-79)", "count": counts["s70"]},
+            {"key": "s80",  "label": "良好(80-89)", "count": counts["s80"]},
+            {"key": "s90",  "label": "优秀(90-100)", "count": counts["s90"]},
+            {"key": "none", "label": "暂无成绩",     "count": counts["none"]},
+        ]
+    }
