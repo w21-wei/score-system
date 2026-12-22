@@ -13,6 +13,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 静态检查（pyflakes：未使用 import / undefined name）
+        # PR #41 的教训：187 个全绿测试抓不到"except 里引用未导入的名字"——
+        # 静态检查补测试的盲区，每个 PR 强制过闸
+        run: |
+          pip install pyflakes
+          python -m pyflakes server.py helpers.py db.py blueprints tests
+
   frontend:
     runs-on: ubuntu-latest
     steps:
