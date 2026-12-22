@@ -267,6 +267,23 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(rows[1].text()).not.toContain('班内第')
     })
 
+    // ---- 名次一览（前端聚合） ----
+    it('名次一览：参赛科数/冠军数/最好最差计算正确，无名次时隐藏', () => {
+        const scored = [
+            { subject_id: 1, subject: '综合', score: 80, class_rank: 1 },
+            { subject_id: 2, subject: '数学', score: 90, class_rank: 3 },
+            { subject_id: 3, subject: '物理', score: 60, class_rank: 5 },
+        ]
+        const wrapper = mountCard({ scores: scored })
+        expect(wrapper.find('.rank-summary').text()).toContain('参赛 3 科')
+        expect(wrapper.find('.rank-summary').text()).toContain('冠军×1')
+        expect(wrapper.find('.rank-summary').text()).toContain('最好第1')
+        expect(wrapper.find('.rank-summary').text()).toContain('最差第5')
+
+        const none = mountCard({ scores: [] })          // 全是未考 0 行 → 无名次 → 隐藏
+        expect(none.find('.rank-summary').exists()).toBe(false)
+    })
+
     // ---- 转班 ----
     it('转班：概要里点转班出下拉，选四班确认后发 PUT，发 changed', async () => {
         const wrapper = mountCard()
