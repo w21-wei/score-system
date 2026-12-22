@@ -26,6 +26,9 @@
                 </span>
                 <span>门数：{{ subjectCount }} 门有成绩</span>
                 <span>平均分：{{ allAvg === null ? '暂无' : allAvg.toFixed(1) }}</span>
+                <span v-if="rankSummary" class="rank-summary">
+                    🏅 名次一览：参赛 {{ rankSummary.count }} 科 · 冠军×{{ rankSummary.champions }} · 最好第{{ rankSummary.best }} / 最差第{{ rankSummary.worst }}
+                </span>
                 <span class="badge" :class="student.status">{{ student.statusText }}</span>
             </div>
 
@@ -197,6 +200,18 @@ export default {
                 }
             });
             return rows;
+        },
+        // 名次一览（前端聚合零后端）：参赛科数 = 有 class_rank 的真实行；
+        // 冠军 = 第 1 名的科数；未考 0 行不计（数据库没行没名次）
+        rankSummary() {
+            const ranks = this.scores.map(s => s.class_rank).filter(r => r);
+            if (ranks.length === 0) return null;
+            return {
+                count: ranks.length,
+                champions: ranks.filter(r => r === 1).length,
+                best: Math.min(...ranks),
+                worst: Math.max(...ranks),
+            };
         },
     },
     methods: {
@@ -464,6 +479,8 @@ export default {
     font-size: 13px;
 }
 .zero-pending td { color: #94a3b8; }
+.rank-summary { color: var(--muted); }
+.rank-summary::first-letter { color: var(--primary); }
 .rank-badge {
     display: inline-block; margin-left: 6px; padding: 0 6px;
     background: #f1f5f9; color: var(--muted);
