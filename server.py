@@ -16,6 +16,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 import db
 from helpers import APP_USER, APP_PASSWORD
 from blueprints.analytics import bp as analytics_bp
+from blueprints.champions import bp as champions_bp
 from blueprints.public import bp as public_bp
 from blueprints.scores import bp as scores_bp
 from blueprints.students import bp as students_bp
@@ -95,6 +96,7 @@ app.register_blueprint(taxonomies_bp)
 app.register_blueprint(analytics_bp)
 app.register_blueprint(transfer_bp)
 app.register_blueprint(public_bp)
+app.register_blueprint(champions_bp)
 
 if __name__ == "__main__":
     # debug=True：代码一改自动重启，报错直接显示在网页上（开发期专用）
