@@ -1,3 +1,4 @@
+import db
 # -*- coding: utf-8 -*-
 """
 Excel 批量导入接口测试。验收场景来自 REQUIREMENTS.md 的清单。
@@ -7,12 +8,10 @@ Excel 批量导入接口测试。验收场景来自 REQUIREMENTS.md 的清单。
 
 import base64
 import io
-import os
 
 import pytest
 from openpyxl import Workbook
 
-import db
 import server
 
 from conftest import clean_tables, seed_students

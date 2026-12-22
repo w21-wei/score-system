@@ -124,7 +124,6 @@ def test_heatmap_sheet_matrix_with_blank(client):
     seed(client)
     make_subject(client, "美术")
     art_id = 3   # TRUNCATE RESTART 后：综合1 数学2 美术3
-    c1 = 1
     put_score(client, "丙", 60, art_id)   # 二班考美术；一班美术没人考
     ws = export_wb(client)["热力图"]
     rows = list(ws.iter_rows(values_only=True))

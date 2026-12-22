@@ -2,6 +2,8 @@
 """学生蓝图：列表/新建/删除(回收站)/恢复/彻底删/转班/各科成绩/回收站清单。"""
 from flask import Blueprint, jsonify, request
 
+import psycopg2
+
 import db
 from helpers import get_operator, query_students
 

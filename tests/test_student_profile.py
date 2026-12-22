@@ -6,7 +6,6 @@ import base64
 
 import pytest
 
-import db
 import server
 from conftest import clean_tables, seed_students
 
