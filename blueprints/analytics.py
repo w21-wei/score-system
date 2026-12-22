@@ -3,7 +3,7 @@
 from flask import Blueprint, jsonify, request
 
 import db
-from helpers import query_students, query_stats
+from helpers import query_class_stats, query_heatmap, query_students, query_stats
 
 bp = Blueprint("analytics", __name__)
 
@@ -15,25 +15,7 @@ def api_heatmap():
     INNER JOIN 三连 = 只出"有班级且有成绩"的格子——
     未分班学生（class_id NULL）被 JOIN classes 自然排除（沿用"未分班不上图"决策），
     某班某科没人考 → 该组合无聚合行 → 格子缺席（前端留白而非补 0，0 分和没考是两回事）。"""
-    conn = db.get_conn()
-    rows = conn.execute("""
-        SELECT c.name, sub.name, AVG(sc.score)
-        FROM scores sc
-        JOIN students s ON s.id = sc.student_id AND s.is_deleted = 0
-        JOIN classes c ON c.id = s.class_id
-        JOIN subjects sub ON sub.id = sc.subject_id
-        GROUP BY c.name, sub.name
-        ORDER BY c.name, sub.name
-    """).fetchall()
-
-    classes, subjects, data = [], [], []
-    for cname, subname, avg in rows:
-        if cname not in classes:
-            classes.append(cname)
-        if subname not in subjects:
-            subjects.append(subname)
-        data.append([classes.index(cname), subjects.index(subname), avg])
-    return jsonify({"classes": classes, "subjects": subjects, "data": data})
+    return jsonify(query_heatmap())
 
 
 @bp.route("/api/stats")
@@ -64,18 +46,7 @@ def api_stats_classes():
     """各班平均分对比（柱状图数据）：只统计真实班级（未分班不上图）。
     count = 班内在读学生数（排除回收站），avg = 班内全体成绩总平均。
     JOIN 条件里带 is_deleted=0，回收站学生既不进 count 也不进 avg。"""
-    conn = db.get_conn()
-    rows = conn.execute("""
-        SELECT c.id, c.name, COUNT(DISTINCT s.id), AVG(sc.score)
-        FROM classes c
-        LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
-        LEFT JOIN scores sc ON sc.student_id = s.id
-        GROUP BY c.id, c.name
-        ORDER BY AVG(sc.score) DESC NULLS LAST
-    """).fetchall()
-    return jsonify([
-        {"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows
-    ])
+    return jsonify(query_class_stats())
 
 
 @bp.route("/api/stats/distribution")

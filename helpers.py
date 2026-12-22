@@ -114,3 +114,43 @@ def query_stats(students):
         "maxAvg": max(avgs) if avgs else None,
         "avg": round(sum(avgs) / len(avgs), 1) if avgs else None,
     }
+
+
+def query_class_stats():
+    """各班平均分统计（公开大屏与 /api/stats/classes 共用同一份 SQL）：
+    只算真实班级（未分班不上榜），回收站学生不计，按平均分降序。"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT c.id, c.name, COUNT(DISTINCT s.id), AVG(sc.score)
+        FROM classes c
+        LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        GROUP BY c.id, c.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST
+    """).fetchall()
+    return [{"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows]
+
+
+def query_heatmap():
+    """班级×科目热力图数据（公开大屏与 /api/stats/heatmap 共用同一份 SQL）：
+    INNER JOIN 三连 = 只出"有班级且有成绩"的格子，未分班/空格缺席。
+    返回 echarts 坐标约定：{"classes": [...], "subjects": [...], "data": [[行,列,均分],...]}"""
+    conn = db.get_conn()
+    rows = conn.execute("""
+        SELECT c.name, sub.name, AVG(sc.score)
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id AND s.is_deleted = 0
+        JOIN classes c ON c.id = s.class_id
+        JOIN subjects sub ON sub.id = sc.subject_id
+        GROUP BY c.name, sub.name
+        ORDER BY c.name, sub.name
+    """).fetchall()
+
+    classes, subjects, data = [], [], []
+    for cname, subname, avg in rows:
+        if cname not in classes:
+            classes.append(cname)
+        if subname not in subjects:
+            subjects.append(subname)
+        data.append([classes.index(cname), subjects.index(subname), avg])
+    return {"classes": classes, "subjects": subjects, "data": data}
