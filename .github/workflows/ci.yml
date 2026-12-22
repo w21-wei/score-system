@@ -42,6 +42,10 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      - name: ESLint 静态检查（未使用变量/未定义全局，与后端 pyflakes 对齐）
+        run: npm run lint
+        working-directory: frontend
+
       - name: 跑前端测试（27 个，不需要数据库）
         run: npm test
         working-directory: frontend
