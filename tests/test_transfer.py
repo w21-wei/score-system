@@ -1,3 +1,4 @@
+import db
 # -*- coding: utf-8 -*-
 """
 学生转班接口测试。验收场景来自 REQUIREMENTS.md。
@@ -5,11 +6,9 @@ fixture 模式复制自 test_api.py（独立 schema，绝不碰真数据）。
 """
 
 import base64
-import os
 
 import pytest
 
-import db
 import server
 
 from conftest import clean_tables

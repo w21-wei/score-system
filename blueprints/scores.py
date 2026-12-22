@@ -2,6 +2,8 @@
 """成绩蓝图：加成绩/整体改分/删单科/变更历史。"""
 from flask import Blueprint, jsonify, request
 
+import psycopg2
+
 import db
 from helpers import get_operator
 
