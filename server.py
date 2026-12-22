@@ -11,11 +11,12 @@ server.py：应用组装入口（薄壳）。
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
 import db
 from helpers import APP_USER, APP_PASSWORD
 from blueprints.analytics import bp as analytics_bp
+from blueprints.public import bp as public_bp
 from blueprints.scores import bp as scores_bp
 from blueprints.students import bp as students_bp
 from blueprints.taxonomies import bp as taxonomies_bp
@@ -34,12 +35,24 @@ DIST_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "frontend", "dist"
 )
 
+# 公开面白名单（契约《公开大屏视图》）：这些路径免登录。
+# 豁免清单**集中一处**——新增公开路径只改这里，防止在别处误开
+PUBLIC_PREFIXES = ("/bigscreen", "/api/public/")
+
+
+def is_public_path(path: str) -> bool:
+    return path == "/bigscreen" or path.startswith(PUBLIC_PREFIXES)
+
 
 @app.before_request
 def require_basic_auth():
     """门卫钩子：每个请求进门之前先查证件。
     没带证件或证件不对 → 401 + WWW-Authenticate 标记，
-    浏览器收到后会自动弹出用户名/密码框。"""
+    浏览器收到后会自动弹出用户名/密码框。
+    例外：公开大屏面（/bigscreen 页面 + /api/public/ 聚合接口）免登录——
+    它们只暴露聚合数据（班级名+平均分），没有任何学生姓名/明细。"""
+    if is_public_path(request.path):
+        return None  # 公开面放行
     auth = request.authorization
     if (
         auth
@@ -61,6 +74,12 @@ def index():
     return send_from_directory(DIST_DIR, "index.html")
 
 
+@app.route("/bigscreen")
+def bigscreen():
+    """公开大屏页面（免登录投屏用）。数据来自 /api/public/summary（同免登录）。"""
+    return render_template("bigscreen.html")
+
+
 @app.route("/<path:filename>")
 def web_files(filename):
     """托管打包产物（assets 里的 JS/CSS 等）。
@@ -75,6 +94,7 @@ app.register_blueprint(scores_bp)
 app.register_blueprint(taxonomies_bp)
 app.register_blueprint(analytics_bp)
 app.register_blueprint(transfer_bp)
+app.register_blueprint(public_bp)
 
 if __name__ == "__main__":
     # debug=True：代码一改自动重启，报错直接显示在网页上（开发期专用）
