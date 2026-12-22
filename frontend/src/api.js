@@ -54,6 +54,7 @@ export const fetchHeatmap = () => fetch("/api/stats/heatmap");
 export const fetchAllStudentsForChart = () => fetch("/api/students?per_page=1000");
 export const fetchStatsSubjects = () => fetch("/api/stats/subjects");
 export const fetchStatsClasses = () => fetch("/api/stats/classes");
+export const fetchChampions = () => fetch("/api/champions");
 
 // ---- Excel 进出 ----
 export const importExcel = (formData) => fetch("/api/import", {

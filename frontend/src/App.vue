@@ -90,6 +90,11 @@
                     <ChartPanel />
                 </section>
 
+                <!-- 状元榜 -->
+                <section v-else-if="activeSection === 'champions'">
+                    <ChampionsPanel />
+                </section>
+
                 <!-- 批量导入（导入会自动建班，完成后班级清单也要刷新） -->
                 <section v-else-if="activeSection === 'import'">
                     <ImportPanel @changed="onClassesChanged" />
@@ -145,6 +150,7 @@ import {
     purgeStudent,
 } from "./api";
 import AddForm from './components/AddForm.vue'
+import ChampionsPanel from './components/ChampionsPanel.vue'
 import StudentList from './components/StudentList.vue'
 import TrashPanel from './components/TrashPanel.vue'
 import StudentProfile from './components/StudentProfile.vue'
@@ -154,7 +160,7 @@ import ClassManager from './components/ClassManager.vue'
 import SubjectManager from './components/SubjectManager.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager },
+    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel },
 
     data() {
         return {
@@ -171,6 +177,7 @@ export default {
             sections: [       // 导航配置：加板块 = 加一项 + 模板加一个 section
                 { key: "grades", label: "成绩管理", icon: "📋" },
                 { key: "charts", label: "图表分析", icon: "📊" },
+                { key: "champions", label: "状元榜", icon: "🏆" },
                 { key: "import", label: "批量导入", icon: "📥" },
                 { key: "classes", label: "班级管理", icon: "🏫" },
                 { key: "subjects", label: "科目管理", icon: "📚" },
