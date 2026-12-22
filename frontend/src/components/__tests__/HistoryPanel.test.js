@@ -80,7 +80,7 @@ describe('HistoryPanel 组件', () => {
 
     it('少于 2 个数值记录：不初始化图表', async () => {
         initMock.mockClear()
-        const wrapper = mount(HistoryPanel, {
+        mount(HistoryPanel, {
             props: { name: '张三', records: [{ action: 'add', old: null, new: 80, operator: 'a', time: 't' }] },
         })
         await flushPromises()
