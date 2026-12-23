@@ -160,3 +160,46 @@ def test_all_subject_matrix_sheet(client):
     assert grid["乙"]["数学"] == 0                      # 乙没考数学 → 0（用户决策：0 就是 0）
     assert grid["丁"]["综合"] == 0                      # 丁有建学生自动挂的综合 0
     assert grid["丁"]["数学"] == 0                      # 丁没考数学 → 0
+
+
+def test_export_rank_columns(client):
+    """两张表加班内排名列：明细单科口径与卡片 class_rank 一致；学生成绩综合口径。"""
+    seed(client)   # 一班：甲(均85) 乙(综合90)；二班：丙(综合70)；丁无成绩未分班
+    # 班内口径：一班 乙90 第1、甲85 第2；二班只有丙一人 → 他在自己班就是第1；
+    # 丙没被甲乙挤到后面，恰好证明 PARTITION BY class_id 真的把班级隔开了。
+    # 丁：建学生自动挂综合 0 分 → 平均分 0 不是 NULL，照样有名次；
+    # 未分班（class_id NULL）自成一个分区，组里只有他 → 第 1
+    ws1 = export_wb(client)["学生成绩"]
+    rows1 = {r[0]: r for r in list(ws1.iter_rows(values_only=True))[1:]}
+    assert rows1["乙"][5] == 1
+    assert rows1["甲"][5] == 2
+    assert rows1["丙"][5] == 1                          # 二班独一人 → 班内第1
+    assert rows1["丁"][5] == 1                          # 未分班组独一人 + 综合0分
+
+    ws3 = export_wb(client)["成绩明细"]
+    rows3 = list(ws3.iter_rows(values_only=True))
+    assert rows3[0] == ("姓名", "科目", "分数", "班内排名")
+    detail_map = {(r[0], r[1]): (r[2], r[3]) for r in rows3[1:]}
+    # 单科口径（按科目+班级分区）：综合一班 甲90 乙90 并列第1；
+    # 丙在二班独占第1；甲数学 80 一班数学独占第 1
+    assert detail_map[("甲", "综合")] == (90, 1)
+    assert detail_map[("乙", "综合")] == (90, 1)
+    assert detail_map[("丙", "综合")] == (70, 1)
+    assert detail_map[("甲", "数学")] == (80, 1)
+    assert detail_map[("丁", "综合")] == (0, 1)         # 自动挂的0分也进明细，未分班组第1
+
+
+def test_rank_column_import_back_compat(client):
+    """导回兼容：带排名列的成绩明细重新导入，成绩照常入库。"""
+    seed(client)
+    wb = export_wb(client)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    res = client.post("/api/import", data={"file": (io.BytesIO(buf.getvalue()), "back.xlsx")},
+                      content_type="multipart/form-data")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["total"] > 0
+    assert len(data["failed"]) == 0                    # 排名列被按表头忽略，不报错

@@ -222,8 +222,8 @@ def test_export_excel(client):
 
 @pytest.mark.slow
 def test_export_excel_includes_class_column(client):
-    """导出内容级断言：列序与网页列表一致（姓名/班级/门数/平均分/状态），
-    分班生带班名、未分班留空。"""
+    """导出内容级断言：列序与网页列表一致（姓名/班级/门数/平均分/状态/班内排名），
+    分班生带班名、未分班留空；末列为班内排名（无班生独占未分班组 → 第1）。"""
     import io
 
     from openpyxl import load_workbook
@@ -236,7 +236,7 @@ def test_export_excel_includes_class_column(client):
     wb = load_workbook(io.BytesIO(r.data))
     ws = wb["学生成绩"]
     rows = list(ws.iter_rows(values_only=True))
-    assert rows[0] == ("姓名", "班级", "门数", "平均分", "状态")
+    assert rows[0] == ("姓名", "班级", "门数", "平均分", "状态", "班内排名")
     by_name = {row[0]: row for row in rows[1:]}
     assert by_name["分班生"][1] == "三班"
     assert by_name["无班生"][1] in ("", None)  # 未分班留空
@@ -244,7 +244,12 @@ def test_export_excel_includes_class_column(client):
     assert by_name["分班生"][2] == 1
     assert by_name["分班生"][3] in (0, 0.0)
     assert by_name["分班生"][4] == "不及格"
+    # 班内排名：分班生在三班独一人 → 第1；未分班组里种子甲(综合80)第1、无班生(0分)第2
+    assert by_name["分班生"][5] == 1
+    assert by_name["无班生"][5] == 2
+    # 种子乙一条成绩都没有（平均分 NULL）→ 不进名次表 → 留空（真正的"无成绩留空"路径）
+    assert by_name["种子乙"][5] in ("", None)
     # 第三个工作表"成绩明细"：一行一条成绩，本身就是可导回的模板
     ws3 = wb["成绩明细"]
     tpl = list(ws3.iter_rows(values_only=True))
-    assert tpl[0] == ("姓名", "科目", "分数")
+    assert tpl[0] == ("姓名", "科目", "分数", "班内排名")
