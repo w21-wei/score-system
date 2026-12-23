@@ -80,9 +80,16 @@
                         <button :disabled="page >= totalPages" @click="goPage(page + 1)">下一页 →</button>
                     </div>
 
+                    <!-- 导出范围下拉：选谁导谁（""= 全部 = 老链接，N = 该班，0 = 未分班） -->
+                    <select class="export-class" v-model="exportClassSel" aria-label="导出范围">
+                        <option value="">全部班级</option>
+                        <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}（{{ c.count }} 人）</option>
+                        <option value="0">未分班</option>
+                    </select>
+
                     <!-- 导出用 <a> 链接而非 fetch：浏览器对链接会自动带上缓存的基本认证凭据，
-                         并按 Content-Disposition 直接弹出下载 -->
-                    <a class="export-btn" href="/api/export">📥 导出 Excel</a>
+                         并按 Content-Disposition 直接弹出下载；href 由 exportUrl 按范围计算 -->
+                    <a class="export-btn" :href="exportUrl">📥 导出 Excel</a>
                 </section>
 
                 <!-- 图表分析 -->
@@ -172,6 +179,7 @@ export default {
             classFilter: null, // 班级筛选：null/""=全部，0=未分班，N=指定班
             sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
             subjectSel: "", // 科目维度：""=跨全部科目聚合，N=只看该科
+            exportClassSel: "", // 导出范围：""=全部班级，0=未分班，N=指定班（只影响导出，不影响列表）
             refreshing: false,  // 刷新中指示器：慢网络下告诉用户"在干活，不是卡死"
             activeSection: "grades", // 左侧导航当前板块（默认成绩管理）
             sections: [       // 导航配置：加板块 = 加一项 + 模板加一个 section
@@ -235,6 +243,12 @@ export default {
             if (this.classFilter === null || this.classFilter === "" || Number(this.classFilter) === 0) return "";
             const cls = this.classes.find(c => String(c.id) === String(this.classFilter));
             return cls ? cls.name : "";
+        },
+        // 导出链接：范围下拉的值拼进查询串（""= 不带参数，保持老链接兼容）
+        exportUrl() {
+            return this.exportClassSel === "" || this.exportClassSel === null
+                ? "/api/export"
+                : `/api/export?class_id=${this.exportClassSel}`;
         },
     },
 

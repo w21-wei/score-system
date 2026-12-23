@@ -197,6 +197,25 @@ describe('App.vue 编排层', () => {
         expect(wrapper.text()).toContain('三班·排名')
     })
 
+    // ---- 导出范围下拉：选谁导谁（PR #50 契约的前端入口） ----
+    it('导出范围：默认老链接；选班/未分班后 href 带 class_id；选回全部恢复老链接', async () => {
+        installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+
+        const href = () => wrapper.find('.export-btn').attributes('href')
+        expect(href()).toBe('/api/export')                     // 默认：老链接原样
+
+        await wrapper.find('.export-class').setValue('3')      // 选"三班"
+        expect(href()).toBe('/api/export?class_id=3')
+
+        await wrapper.find('.export-class').setValue('0')      // 未分班
+        expect(href()).toBe('/api/export?class_id=0')
+
+        await wrapper.find('.export-class').setValue('')       // 回到全部
+        expect(href()).toBe('/api/export')
+    })
+
     // ---- 学生卡片操作中枢：点姓名开卡片，成绩+历史并行拉取 ----
     it('点姓名打开学生卡片：并行请求各科成绩和变更历史', async () => {
         installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
