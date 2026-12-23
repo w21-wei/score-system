@@ -85,6 +85,42 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(opts).toEqual(['物理'])
     })
 
+    // ---- 名次走势 ----
+    it('名次走势：默认折叠零请求；点开默认综合科画折线，切科目带 subject_id，空记录显示提示', async () => {
+        const calls = []
+        global.fetch = vi.fn(async (url) => {
+            calls.push(String(url))
+            const u = String(url)
+            if (u.includes('/rank-trend')) {
+                return jsonResp({
+                    subject: u.includes('subject_id=2') ? '数学' : '综合',
+                    // 数学科没记录 → 空数组走提示分支
+                    points: u.includes('subject_id=2') ? [] : [
+                        { time: '2026-12-20T10:00:00', score: 90, rank: 1 },
+                    ],
+                })
+            }
+            return jsonResp({ message: 'ok' })
+        })
+        const wrapper = mountCard()
+        await flushPromises()
+        // 折叠时零请求（卡片打开只发原有的 3 类请求，走势懒加载）
+        expect(calls.filter(c => c.includes('/rank-trend')).length).toBe(0)
+
+        await wrapper.find('.trend-toggle').trigger('click')   // 展开
+        await flushPromises()
+        // 默认综合科（subjects 里找名字），请求带 subject_id=1
+        expect(calls.some(c => c.includes('/rank-trend?subject_id=1'))).toBe(true)
+        expect(wrapper.vm.trendEmpty).toBe(false)
+        expect(setOptionMock).toHaveBeenCalled()            // 折线真画了
+
+        await wrapper.find('.trend-row select').setValue('2')   // 切到数学
+        await flushPromises()
+        expect(calls.some(c => c.includes('/rank-trend?subject_id=2'))).toBe(true)
+        expect(wrapper.vm.trendEmpty).toBe(true)            // 没记录 → 显示"还没有名次记录"
+        expect(wrapper.text()).toContain('该科还没有名次记录')
+    })
+
     // ---- 改分 ----
     it('行内改分：点改出现输入框并预填，保存发 PUT 带 subject_id，发 changed', async () => {
         const wrapper = mountCard()
