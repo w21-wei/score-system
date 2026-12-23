@@ -187,9 +187,13 @@ def api_export():
             continue
         ws9.append([g_name])
         ws9.append(["姓名"] + subject_names)
-        # 区块内按综合班内名次升序（并列同号相邻），没综合名次的排最后、再按姓名
-        members.sort(key=lambda st: (rank_by_name.get(st["name"]) is None,
-                                     rank_by_name.get(st["name"]) or 0, st["name"]))
+        # 区块内按综合科单科名次升序（与综合列显示一致，所见即所排；
+        # 并列同号相邻），没综合名次的排最后、再按姓名
+        def sort_key(st):
+            rk = rank_map.get((st["name"], "综合"))
+            return (rk is None, rk or 0, st["name"])
+
+        members.sort(key=sort_key)
         for st in members:
             ws9.append(
                 [st["name"]]

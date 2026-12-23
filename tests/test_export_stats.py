@@ -212,7 +212,8 @@ def test_rank_overview_sheet(client):
     seed(client)   # 一班：甲(综合90+数学80) 乙(综合90)；二班：丙(综合70)；丁未分班(综合0)
     rows = list(export_wb(client)["班内排名总览"].iter_rows(values_only=True))
     # openpyxl 读回时把短行补齐到整表最大列数 → 单格标题行带尾随 None
-    # 一班区块：乙(综合名次1)在甲(名次2)前面；综合科甲乙并列第1；
+    # 一班区块：按综合科单科名次排序（与综合列一致）——甲乙综合并列第1，
+    # 并列按姓名码点序（"乙"U+4E59 < "甲"U+7532，不是拼音序！）→ 乙在前；
     # 数学只有甲考 → 甲独占第1，乙没考 → 留空
     assert rows[0] == ("一班", None, None)
     assert rows[1] == ("姓名", "综合", "数学")
