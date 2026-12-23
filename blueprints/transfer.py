@@ -31,10 +31,27 @@ def api_export():
     wb = Workbook()
     ws1 = wb.active
     ws1.title = "学生成绩"
-    ws1.append(["姓名", "班级", "门数", "平均分", "状态"])
+    ws1.append(["姓名", "班级", "门数", "平均分", "状态", "班内排名"])
+    # 综合口径班内排名：全科平均分在本班的 RANK 名次（与卡片名次一览同源思路；
+    # NULLS LAST 老坑：DESC 默认 NULLS FIRST，无成绩学生会霸占第 1——
+    # 先 NULLS LAST 再 WHERE avg IS NOT NULL，无成绩学生不在名次表 → 留空）
+    overall_rank = conn.execute("""
+        SELECT name, rk FROM (
+            SELECT s.name AS name,
+                   AVG(sc.score) AS avg_score,
+                   RANK() OVER (PARTITION BY s.class_id ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
+            FROM students s
+            LEFT JOIN scores sc ON sc.student_id = s.id
+            WHERE s.is_deleted = 0
+            GROUP BY s.id, s.name, s.class_id
+        ) t
+        WHERE avg_score IS NOT NULL
+    """).fetchall()
+    rank_by_name = {n: rk for n, rk in overall_rank}
     for s in students:
         # 列序与网页列表一致；未分班班级列留空（空 = 导入时"未指定"，不会误建班）
-        ws1.append([s["name"], s["className"] or "", s["count"], s["avg"], s["statusText"]])
+        ws1.append([s["name"], s["className"] or "", s["count"], s["avg"], s["statusText"],
+                    rank_by_name.get(s["name"], "") if s["avg"] is not None else ""])
 
     ws2 = wb.create_sheet("变更历史")
     ws2.append(["姓名", "动作", "旧值", "新值", "时间"])
@@ -44,16 +61,23 @@ def api_export():
     # 第三个工作表：成绩明细（一行一条成绩记录）。它本身就是可导回的模板——
     # 用"批量导入"导回时按（学生，科目）覆盖，改完分数直接导回即可
     ws3 = wb.create_sheet("成绩明细")
-    ws3.append(["姓名", "科目", "分数"])
+    ws3.append(["姓名", "科目", "分数", "班内排名"])
     detail = conn.execute("""
-        SELECT s.name, sub.name, sc.score
+        SELECT s.name, sub.name, sc.score, r.rk
         FROM scores sc
         JOIN students s ON s.id = sc.student_id
         LEFT JOIN subjects sub ON sub.id = sc.subject_id
+        LEFT JOIN (
+            SELECT sc2.student_id, sc2.subject_id,
+                   RANK() OVER (PARTITION BY sc2.subject_id, s2.class_id
+                                ORDER BY sc2.score DESC) AS rk
+            FROM scores sc2
+            JOIN students s2 ON s2.id = sc2.student_id AND s2.is_deleted = 0
+        ) r ON r.student_id = sc.student_id AND r.subject_id = sc.subject_id
         ORDER BY s.name, sub.id
     """).fetchall()
-    for d_name, d_subject, d_score in detail:
-        ws3.append([d_name, d_subject or "综合", d_score])
+    for d_name, d_subject, d_score, d_rank in detail:
+        ws3.append([d_name, d_subject or "综合", d_score, d_rank])
 
     # ---- 统计四表：让 Excel 成为离线版"图表分析 + 排名"报告 ----
     # 口径与对应接口严格一致（班级/科目统计、rank、heatmap 的 SQL 原样照搬），
@@ -133,7 +157,7 @@ def api_export():
     ws8 = wb.create_sheet("全科目一览")
     all_students, _ = query_students(per_page=10 ** 9)          # 全部在读学生（含无成绩的）
     all_subjects = conn.execute("SELECT id, name FROM subjects ORDER BY id").fetchall()
-    detail_map = {(d_name, d_subject): d_score for d_name, d_subject, d_score in detail}
+    detail_map = {(d_name, d_subject): d_score for d_name, d_subject, d_score, _rk in detail}
 
     ws8.append(["姓名"] + [s_name for _sid, s_name in all_subjects])
     for stu in all_students:
