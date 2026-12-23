@@ -166,6 +166,36 @@ def api_export():
             + [detail_map.get((stu["name"], s_name), 0) for _sid, s_name in all_subjects]
         )
 
+    # ---- 第 9 表：班内排名总览（班级区块式，契约见 REQUIREMENTS.md） ----
+    # 一个班一个区块：班名标题行 + 表头行 + 学生名次矩阵。格子 = 单科口径班内名次，
+    # 与成绩明细「班内排名」列/卡片徽章同一条 SQL（上面的 detail 已带 rk，直接复用）。
+    # 未考留空（名次没意义，不写 0）；未分班学生归入"未分班"区块（PARTITION NULL 同组）。
+    ws9 = wb.create_sheet("班内排名总览")
+    rank_map = {(d_name, d_subject): d_rank for d_name, d_subject, _s, d_rank in detail}
+    subject_names = [s_name for _sid, s_name in all_subjects]
+
+    class_rows = conn.execute("SELECT id, name FROM classes ORDER BY id").fetchall()
+    # 学生按班级归堆；className 为空 = 未分班，单独成堆排最后
+    groups = {c_name: [] for _cid, c_name in class_rows}
+    groups["未分班"] = []
+    for stu in all_students:
+        groups[stu["className"] or "未分班"].append(stu)
+
+    for g_name in [c_name for _cid, c_name in class_rows] + ["未分班"]:
+        members = groups[g_name]
+        if not members:                     # 没有学生的班不出区块（省得只剩标题的空壳）
+            continue
+        ws9.append([g_name])
+        ws9.append(["姓名"] + subject_names)
+        # 区块内按综合班内名次升序（并列同号相邻），没综合名次的排最后、再按姓名
+        members.sort(key=lambda st: (rank_by_name.get(st["name"]) is None,
+                                     rank_by_name.get(st["name"]) or 0, st["name"]))
+        for st in members:
+            ws9.append(
+                [st["name"]]
+                + [rank_map.get((st["name"], sub), "") for sub in subject_names]
+            )
+
     # 写进内存缓冲区（不落盘），指针拨回开头后整体发给浏览器
     buf = io.BytesIO()
     wb.save(buf)
