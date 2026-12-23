@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """进出蓝图：Excel 导出 + xlsx 批量导入（含列定位/建班/建科小助手）。"""
 import io
+import re
 from datetime import datetime
 
 import psycopg2
@@ -20,13 +21,30 @@ MAX_IMPORT_SIZE = 2 * 1024 * 1024
 def api_export():
     """导出 Excel：内存生成 .xlsx（两个工作表），以附件形式发给浏览器下载。
     xlsx 本质是 zip 包 —— 合法文件的前两个字节是 PK。"""
-    students, _total = query_students(per_page=10 ** 9)
+    # 可选按班筛选（契约见 REQUIREMENTS.md《导出按班筛选》）：缺省=全量，
+    # 0=未分班，N=指定班。query_students 原生支持同一套约定，直接复用。
+    cls_filter = request.args.get("class_id", type=int)
+    cls_name = None
+    if cls_filter is not None:
+        if cls_filter == 0:
+            cls_name = "未分班"
+        else:
+            cls_row = db.get_conn().execute(
+                "SELECT name FROM classes WHERE id = %s", (cls_filter,)
+            ).fetchone()
+            if cls_row is None:                # 不存在的班：404 诚实报错，不静默导空表
+                return jsonify({"error": f"班级 {cls_filter} 不存在"}), 404
+            cls_name = cls_row[0]
+    students, _total = query_students(per_page=10 ** 9, class_id=cls_filter)
 
     conn = db.get_conn()
+    student_names = {s["name"] for s in students}
     hist = conn.execute("""
         SELECT student_name, action, old_value, new_value, changed_at
         FROM score_history ORDER BY id DESC
     """).fetchall()
+    if cls_filter is not None:                     # 筛班时变更历史只留该班学生的
+        hist = [h for h in hist if h[0] in student_names]
 
     wb = Workbook()
     ws1 = wb.active
@@ -62,7 +80,7 @@ def api_export():
     # 用"批量导入"导回时按（学生，科目）覆盖，改完分数直接导回即可
     ws3 = wb.create_sheet("成绩明细")
     ws3.append(["姓名", "科目", "分数", "班内排名"])
-    detail = conn.execute("""
+    detail_sql = """
         SELECT s.name, sub.name, sc.score, r.rk
         FROM scores sc
         JOIN students s ON s.id = sc.student_id
@@ -75,7 +93,17 @@ def api_export():
             JOIN students s2 ON s2.id = sc2.student_id AND s2.is_deleted = 0
         ) r ON r.student_id = sc.student_id AND r.subject_id = sc.subject_id
         ORDER BY s.name, sub.id
-    """).fetchall()
+    """
+    detail_params = []
+    if cls_filter is not None:                     # 筛班时明细只查该班学生的成绩
+        detail_sql = detail_sql.replace(
+            "ORDER BY s.name, sub.id",
+            ("WHERE s.class_id IS NULL" if cls_filter == 0
+             else "WHERE s.class_id = %s") + " ORDER BY s.name, sub.id",
+        )
+        if cls_filter != 0:
+            detail_params.append(cls_filter)
+    detail = conn.execute(detail_sql, detail_params).fetchall()
     for d_name, d_subject, d_score, d_rank in detail:
         ws3.append([d_name, d_subject or "综合", d_score, d_rank])
 
@@ -155,7 +183,7 @@ def api_export():
     # 行=全部在读学生，列=全部科目，格子=真实分数或 0（没考显示 0，与界面一致）。
     # 这是"录入视图"——统计表（热力图/排名）不受影响
     ws8 = wb.create_sheet("全科目一览")
-    all_students, _ = query_students(per_page=10 ** 9)          # 全部在读学生（含无成绩的）
+    all_students = students          # 复用已按班筛选的名单（筛班时第 8/9 表跟着筛）
     all_subjects = conn.execute("SELECT id, name FROM subjects ORDER BY id").fetchall()
     detail_map = {(d_name, d_subject): d_score for d_name, d_subject, d_score, _rk in detail}
 
@@ -205,7 +233,13 @@ def api_export():
     wb.save(buf)
     buf.seek(0)
 
-    fname = f"成绩导出-{datetime.now().strftime('%Y%m%d-%H%M')}.xlsx"
+    stamp = datetime.now().strftime('%Y%m%d-%H%M')
+    if cls_name is None:
+        fname = f"成绩导出-{stamp}.xlsx"
+    else:
+        # 班名可能带文件系统非法字符（\/:*?"<>|），替换成下划线防下载报错
+        safe_name = re.sub(r'[\\/:*?"<>|]', "_", cls_name)
+        fname = f"成绩导出-{safe_name}-{stamp}.xlsx"
     return send_file(
         buf,
         as_attachment=True,
