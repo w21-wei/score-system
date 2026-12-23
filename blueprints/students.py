@@ -164,6 +164,72 @@ def api_student_scores(name):
     ])
 
 
+@bp.route("/api/students/<name>/rank-trend")
+def api_rank_trend(name):
+    """名次趋势（档案弹窗折线用）：回放 score_history，还原该生某科每次
+    分数变动后的班内名次。契约见 REQUIREMENTS.md《名次趋势图》。
+
+    时光机原理：名次是"比出来的"——要知道当时排第几，得把全班当时的分都复原。
+    逐条应用审计事件维护"当前各人分数"，目标学生每条有效事件算一次名次：
+    rank = 1 + 比他分高的人数（RANK 并列同号跳号语义）。
+    事件范围：action ∈ {录入,导入,更新,删除}；new_label = 科目名（无 label 的
+    老式"更新"= 综合科）；转班/彻底删除等非分数事件不参与。
+    比较池 = 与目标学生当前同班的人（未分班 NULL 自成一组）；删除后退出直到再录入。
+    v1 边界：按当前班级组队，不回溯转班前所在班级。"""
+    conn = db.get_conn()
+    stu = conn.execute(
+        "SELECT id, class_id FROM students WHERE name = %s AND is_deleted = 0", (name,)
+    ).fetchone()
+    if stu is None:
+        return jsonify({"error": f"学生 {name} 不存在"}), 404
+
+    raw_subject = request.args.get("subject_id", type=int)
+    if raw_subject:
+        subj = conn.execute(
+            "SELECT id, name FROM subjects WHERE id = %s", (raw_subject,)
+        ).fetchone()
+        if subj is None:
+            return jsonify({"error": f"科目 {raw_subject} 不存在"}), 400
+        _sid, subject_name = subj
+    else:
+        subject_name = "综合"                      # 缺省画综合科
+
+    # 同班同学的历史事件（IS NOT DISTINCT FROM 让未分班 NULL 正确归组）。
+    # 只取"同班"这批人的审计，天然构成比较池——别人的分与我们无关
+    rows = conn.execute("""
+        SELECT h.student_name, h.action, h.new_value, h.new_label, h.changed_at, h.id
+        FROM score_history h
+        JOIN students s ON s.name = h.student_name AND s.is_deleted = 0
+        WHERE s.class_id IS NOT DISTINCT FROM %s
+        ORDER BY h.changed_at, h.id
+    """, (stu[1],)).fetchall()
+
+    score_actions = {"录入", "导入", "更新", "删除"}
+    events = [
+        (r_name, r_action, r_new, r_time)
+        for r_name, r_action, r_new, r_label, r_time, _r_id in rows
+        if r_action in score_actions
+        and (r_label == subject_name or (r_label is None and subject_name == "综合"))
+    ]
+
+    current = {}                                   # 姓名 -> 当前分（None = 没分，退出比较）
+    points = []
+    for ev_name, ev_action, ev_new, ev_time in events:
+        if ev_action == "删除" or ev_new is None:
+            current.pop(ev_name, None)             # 删除 → 退出比较池
+        else:
+            current[ev_name] = float(ev_new)
+        if ev_name == name and ev_new is not None:  # 目标学生的每次有效变动 = 一个点
+            rank = 1 + sum(1 for v in current.values() if v > float(ev_new))
+            points.append({
+                "time": ev_time.isoformat() if hasattr(ev_time, "isoformat") else str(ev_time),
+                "score": float(ev_new),
+                "rank": rank,
+            })
+
+    return jsonify({"subject": subject_name, "points": points})
+
+
 
 @bp.route("/api/students", methods=["POST"])
 def api_add_student():

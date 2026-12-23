@@ -29,6 +29,8 @@ export const transferClass = (name, classId) =>
     fetch(`/api/students/${encodeURIComponent(name)}/class`, jsonBody({ class_id: classId }, "PUT"));
 export const fetchStudentScores = (name) =>
     fetch(`/api/students/${encodeURIComponent(name)}/scores`);
+export const fetchRankTrend = (name, subjectId) =>
+    fetch(`/api/students/${encodeURIComponent(name)}/rank-trend?subject_id=${subjectId}`);
 
 // ---- 成绩与历史 ----
 export const addScore = (payload) => fetch("/api/scores", jsonBody(payload));

@@ -98,6 +98,24 @@
                 <button v-if="addMode === 'pick'" class="mini-btn" @click="startNewSubject">＋新科目</button>
                 <button v-else class="mini-btn" @click="backToPick">←选已有</button>
             </div>
+
+            <!-- 名次走势：回放审计流水算出的班内名次折线，科目可切换（契约见 REQUIREMENTS.md）。
+                 默认折叠懒加载——卡片打开时已并行拉 3 个接口，点开才发第 4 个请求 -->
+            <h3>
+                <button class="mini-btn trend-toggle" @click="toggleTrend">
+                    📈 名次走势 {{ trendOpen ? "▲" : "▼" }}
+                </button>
+            </h3>
+            <template v-if="trendOpen">
+                <div class="trend-row">
+                    <select v-model.number="trendSubjectId" class="inline-select" aria-label="走势科目">
+                        <option v-for="s in subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                    </select>
+                    <span v-if="trendEmpty" class="trend-empty">该科还没有名次记录</span>
+                </div>
+                <!-- 图容器用 v-show 而非 v-if：无数据时 ref 仍存在，切科目回来不用重新 init -->
+                <div v-show="!trendEmpty" ref="trendEl" class="trend-chart"></div>
+            </template>
             </template>
 
             <!-- 删学生：两段式确认，进回收站（可恢复） -->
@@ -128,10 +146,16 @@ import {
     deleteScore,
     addScore as postScore,
     createSubject,
+    fetchRankTrend,
     fetchSubjects,
     transferClass,
     deleteStudent,
 } from "../api"
+
+// echarts 模块的组件级缓存。⚠️ 绝不能放进 data()：Vue 会把 data 里的对象包成
+// 响应式代理，代理访问模块内部的 __v_isShallow 标志会炸掉 vitest 的 mock——
+// 模块是"说明书"不是"数据"，放模块顶层缓存即可（ChartPanel 只缓存 init 的实例，同理）
+let echartsModule = null;
 
 export default {
     name: "StudentProfile",
@@ -160,7 +184,20 @@ export default {
             error: "",
             successMsg: "",   // 成功提示气泡（2.5 秒自动消失）
             successTimer: null,
+            trendSubjectId: null,   // 走势当前科目（首次展开时预选综合科）
+            trendChart: null,       // echarts 实例（切科目复用，只 setOption 不重 init）
+            trendEmpty: false,      // 该科没有名次记录 → 显示提示不画图
+            trendOpen: false,       // 走势默认折叠（懒加载：点开才发请求）
+            trendStarted: false,    // 首次展开才选默认科目并拉取
         };
+    },
+    // 切科目 → 重新回放（首次由 mounted 预选综合科时触发）
+    watch: {
+        trendSubjectId() { this.loadTrend(); },
+    },
+    beforeUnmount() {
+        clearTimeout(this.successTimer);   // 防止组件销毁后定时器摸已卸载的组件
+        if (this.trendChart) this.trendChart.dispose();  // 图表实例同理，防内存泄漏
     },
     computed: {
         // 门数 = 有成绩的科目条数（scores 是"全部科目"的明细，与列表筛选无关）
@@ -346,8 +383,53 @@ export default {
             const s = this.subjects.find(x => String(x.id) === String(subjectId));
             return s ? s.name : "科目";
         },
-        beforeUnmount() {
-            clearTimeout(this.successTimer);   // 防止组件销毁后定时器摸已卸载的组件
+        // ---- 名次走势 ----
+        toggleTrend() {
+            this.trendOpen = !this.trendOpen;
+            if (this.trendOpen && !this.trendStarted) {
+                this.trendStarted = true;
+                // 首次展开默认画综合科：科目清单里找名字，找不到就画第一科
+                // （赋值触发 watch → loadTrend；科目清单为空则无从画起）
+                const zonghe = this.subjects.find(s => s.name === "综合");
+                if (this.subjects.length > 0) {
+                    this.trendSubjectId = zonghe ? zonghe.id : this.subjects[0].id;
+                }
+            }
+        },
+        async loadTrend() {
+            if (!this.trendSubjectId) return;
+            try {
+                const res = await fetchRankTrend(this.student.name, this.trendSubjectId);
+                if (!res.ok) { this.trendEmpty = true; return; }
+                const data = await res.json();
+                const pts = data.points || [];
+                this.trendEmpty = pts.length === 0;
+                if (this.trendEmpty) return;
+                await this.renderTrend(data.subject, pts);
+            } catch {
+                this.trendEmpty = true;        // 拉取失败 = 没图可画，不冒充数据
+            }
+        },
+        async renderTrend(subject, pts) {
+            if (!echartsModule) echartsModule = await import("echarts");
+            if (!this.trendChart) this.trendChart = echartsModule.init(this.$refs.trendEl);
+            this.trendChart.setOption({
+                title: { text: `${this.student.name}·${subject} 班内名次`, left: "center", textStyle: { fontSize: 13 } },
+                tooltip: {
+                    trigger: "axis",
+                    formatter: p => `${p[0].axisValue}：第 ${p[0].value} 名（${pts[p[0].dataIndex].score} 分）`,
+                },
+                grid: { left: 40, right: 20, top: 32, bottom: 46 },
+                xAxis: { type: "category", data: pts.map(p => String(p.time).replace("T", " ").slice(5, 16)) },
+                // 名次轴倒过来：第 1 名在顶上（inverse），名次是整数（minInterval: 1）
+                yAxis: { type: "value", inverse: true, min: 1, minInterval: 1 },
+                series: [{
+                    type: "line",
+                    data: pts.map(p => p.rank),
+                    itemStyle: { color: "#6366f1" },
+                    label: { show: true, formatter: "第{c}" },
+                }],
+            });
         },
         // ---- 转班 ----
         startTransfer() {
@@ -486,4 +568,7 @@ export default {
     background: #f1f5f9; color: var(--muted);
     border-radius: 8px; font-size: 11px;
 }
+.trend-row { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+.trend-empty { color: var(--muted); font-size: 13px; }
+.trend-chart { width: 100%; height: 220px; background: #fff; border-radius: 8px; }
 </style>
