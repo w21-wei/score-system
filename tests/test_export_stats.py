@@ -59,7 +59,11 @@ def transfer_to(client, name, class_id):
 
 
 def export_wb(client):
-    res = client.get("/api/export")
+    return _export_wb(client, "")
+
+
+def _export_wb(client, query):
+    res = client.get(f"/api/export{query}")
     assert res.status_code == 200
     return load_workbook(io.BytesIO(res.data))
 
@@ -77,7 +81,7 @@ def seed(client):
     put_score(client, "甲", 80, math_id)
     put_score(client, "乙", 90)
     put_score(client, "丙", 70)
-    return math_id
+    return math_id, c1, c2
 
 
 def test_export_has_nine_sheets(client):
@@ -227,3 +231,40 @@ def test_rank_overview_sheet(client):
     assert rows[7] == ("未分班", None, None)
     assert rows[8] == ("姓名", "综合", "数学")
     assert rows[9] == ("丁", 1, None)
+
+
+def test_class_filter_export(client):
+    """按班筛选导出：5 张明细表只含该班学生，4 张统计表保持全校口径；文件名带班名。"""
+    _math, c1, _c2 = seed(client)   # 一班：甲乙；二班：丙；未分班：丁
+    wb = _export_wb(client, f"?class_id={c1}")
+    names_in = lambda ws: {r[0] for r in list(ws.iter_rows(values_only=True))[1:]}
+    # 明细跟筛：学生成绩/全科目一览/成绩明细只含一班（甲、乙）
+    assert names_in(wb["学生成绩"]) == {"甲", "乙"}
+    assert names_in(wb["全科目一览"]) == {"甲", "乙"}
+    assert {r[0] for r in list(wb["成绩明细"].iter_rows(values_only=True))[1:]} <= {"甲", "乙"}
+    assert ("甲", "数学") in {(r[0], r[1]) for r in list(wb["成绩明细"].iter_rows(values_only=True))[1:]}
+    # 变更历史只留一班学生的记录（seed 里丙丁的录入/分班动作不出现）
+    assert {r[0] for r in list(wb["变更历史"].iter_rows(values_only=True))[1:]} <= {"甲", "乙"}
+    # 排名总览只有一班区块（无二班/未分班块）
+    overview_titles = [r[0] for r in wb["班内排名总览"].iter_rows(values_only=True)
+                       if r[1] is None]
+    assert overview_titles == ["一班"]
+    # 统计保持全局：班级统计仍有二班，热力图仍含两个班，排名表仍全校
+    assert "二班" in names_in(wb["班级统计"])
+    assert {r[0] for r in list(wb["热力图"].iter_rows(values_only=True))[1:]} == {"一班", "二班"}
+    assert {"丙", "丁"} <= {r[1] for r in list(wb["排名"].iter_rows(values_only=True))[1:]}  # 排名表首列是名次，姓名在第 2 列
+
+
+def test_class_filter_edge_cases(client):
+    """class_id=0 只导未分班；文件名带班名；不存在的班 404。"""
+    seed(client)
+    wb = _export_wb(client, "?class_id=0")
+    assert {r[0] for r in list(wb["学生成绩"].iter_rows(values_only=True))[1:]} == {"丁"}
+    assert [r[0] for r in wb["班内排名总览"].iter_rows(values_only=True) if r[1] is None] == ["未分班"]
+
+    res = client.get("/api/export?class_id=999")
+    assert res.status_code == 404
+
+    res = client.get("/api/export?class_id=1")
+    from urllib.parse import unquote
+    assert "一班" in unquote(res.headers["Content-Disposition"])   # 文件名带班名
