@@ -80,10 +80,11 @@ def seed(client):
     return math_id
 
 
-def test_export_has_eight_sheets(client):
+def test_export_has_nine_sheets(client):
     seed(client)
     wb = export_wb(client)
-    assert wb.sheetnames == ["学生成绩", "变更历史", "成绩明细", "班级统计", "科目统计", "排名", "热力图", "全科目一览"]
+    assert wb.sheetnames == ["学生成绩", "变更历史", "成绩明细", "班级统计", "科目统计", "排名",
+                             "热力图", "全科目一览", "班内排名总览"]
 
 
 def test_class_stats_sheet(client):
@@ -145,8 +146,8 @@ def test_all_subject_matrix_sheet(client):
     """全科目一览：行=全部学生（含无成绩的丁），列=全部科目，没考写 0。"""
     seed(client)
     wb = export_wb(client)
-    assert wb.sheetnames[-1] == "全科目一览"
-    assert len(wb.sheetnames) == 8
+    assert wb.sheetnames[-2] == "全科目一览"    # 第 8 张（末位现在属于"班内排名总览"）
+    assert len(wb.sheetnames) == 9              # 第 9 张 = 班内排名总览
 
     ws = wb["全科目一览"]
     rows = list(ws.iter_rows(values_only=True))
@@ -203,3 +204,25 @@ def test_rank_column_import_back_compat(client):
     data = res.get_json()
     assert data["total"] > 0
     assert len(data["failed"]) == 0                    # 排名列被按表头忽略，不报错
+
+
+def test_rank_overview_sheet(client):
+    """第 9 表「班内排名总览」：班级区块式——每班一块（班名标题+表头+名次矩阵），
+    未分班归"未分班"区块；单科口径与明细一致；未考留空；块内按综合名次升序。"""
+    seed(client)   # 一班：甲(综合90+数学80) 乙(综合90)；二班：丙(综合70)；丁未分班(综合0)
+    rows = list(export_wb(client)["班内排名总览"].iter_rows(values_only=True))
+    # openpyxl 读回时把短行补齐到整表最大列数 → 单格标题行带尾随 None
+    # 一班区块：乙(综合名次1)在甲(名次2)前面；综合科甲乙并列第1；
+    # 数学只有甲考 → 甲独占第1，乙没考 → 留空
+    assert rows[0] == ("一班", None, None)
+    assert rows[1] == ("姓名", "综合", "数学")
+    assert rows[2] == ("乙", 1, None)
+    assert rows[3] == ("甲", 1, 1)
+    # 二班区块：丙综合第1；数学没考 → 留空
+    assert rows[4] == ("二班", None, None)
+    assert rows[5] == ("姓名", "综合", "数学")
+    assert rows[6] == ("丙", 1, None)
+    # 未分班区块排最后：丁综合0分在未分班组内第1
+    assert rows[7] == ("未分班", None, None)
+    assert rows[8] == ("姓名", "综合", "数学")
+    assert rows[9] == ("丁", 1, None)
