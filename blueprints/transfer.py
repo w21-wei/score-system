@@ -392,7 +392,8 @@ def api_import():
                         "UPDATE students SET class_id = %s WHERE id = %s",
                         (new_class_id, sid),
                     )
-                # 按（学生，科目）覆盖成绩：只动这一科，其他科目原封不动
+                # 按（学生，科目）覆盖成绩：只动这一科，其他科目原封不动。
+                # UPSERT 原子写：同科永远一行（与 /api/scores 同一道栏杆）
                 subj_id, subj_name = resolve_subject(excel_subject)
                 prev = conn.execute(
                     "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
@@ -401,14 +402,7 @@ def api_import():
                 old_score = prev[0] if prev else None
                 db.record_history(conn, name, "导入", old_score, score, get_operator(),
                                   new_label=subj_name)
-                conn.execute(
-                    "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
-                    (sid, subj_id),
-                )
-                conn.execute(
-                    "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
-                    (sid, score, subj_id),
-                )
+                db.upsert_score(conn, sid, score, subj_id)
                 updated += 1
             else:
                 new_class_id = get_or_create_class(excel_class) if excel_class else None
@@ -420,10 +414,7 @@ def api_import():
                     "SELECT id FROM students WHERE name = %s", (name,)
                 ).fetchone()[0]
                 subj_id, subj_name = resolve_subject(excel_subject)
-                conn.execute(
-                    "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
-                    (new_id, score, subj_id),
-                )
+                db.upsert_score(conn, new_id, score, subj_id)
                 db.record_history(conn, name, "录入", None, score, get_operator(),
                                   new_label=subj_name)
                 inserted += 1

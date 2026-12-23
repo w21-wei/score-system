@@ -46,14 +46,8 @@ def api_update_scores(name):
             old_score = prev[0] if prev else None
             db.record_history(conn, name, "更新", old_score, score, get_operator(),
                               new_label=subject_name)
-            conn.execute(
-                "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
-                (row[0], subject_id),
-            )
-            conn.execute(
-                "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
-                (row[0], score, subject_id),
-            )
+            # UPSERT 原子写：同（学生,科目)永远一行，并发请求不再制造重复行
+            db.upsert_score(conn, row[0], score, subject_id)
         else:
             # 审计：记录"旧平均分 → 新成绩"
             old_avg = conn.execute(
@@ -61,14 +55,13 @@ def api_update_scores(name):
             ).fetchone()[0]
             db.record_history(conn, name, "更新", old_avg, score, get_operator())
             conn.execute("DELETE FROM scores WHERE student_id = %s", (row[0],))
-            # 改分=替换为单门综合成绩（一期从简）：挂上默认科目，避免掉出科目统计
+            # 改分=替换为单门综合成绩（一期从简）：挂上默认科目，避免掉出科目统计。
+            # 清空后再 UPSERT：并发 PUT 也不会攒出两条"综合"
             default_subject = conn.execute(
                 "SELECT id FROM subjects WHERE name = '综合'"
             ).fetchone()
-            conn.execute(
-                "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
-                (row[0], score, default_subject[0] if default_subject else None),
-            )
+            db.upsert_score(conn, row[0], score,
+                            default_subject[0] if default_subject else None)
         conn.commit()
     except psycopg2.Error:
         conn.rollback()
@@ -169,8 +162,8 @@ def api_add_score():
         ).fetchone()
 
     # 同科覆盖（upsert）：该 (学生, 科目) 已有分（如建学生时的初始 0）
-    # → 删旧插新，审计"更新 旧值→新值"；没有 → 照旧"录入"。
-    # 彻底消灭同科重复行（旧行为是盲插入，会出现两条"综合"）。
+    # → 审计"更新 旧值→新值"；没有 → 照旧"录入"。
+    # 写入用 UPSERT 原子语句：并发重复点击不再制造同科重复行（真实事故 #52 后记）
     prev = conn.execute(
         "SELECT score FROM scores WHERE student_id = %s AND subject_id = %s",
         (row[0], subject_id),
@@ -179,18 +172,10 @@ def api_add_score():
         old_score = prev[0]
         db.record_history(conn, name, "更新", old_score, score, get_operator(),
                           new_label=subject_name)
-        conn.execute(
-            "DELETE FROM scores WHERE student_id = %s AND subject_id = %s",
-            (row[0], subject_id),
-        )
     else:
-        old_score = None
         db.record_history(conn, name, "录入", None, score, get_operator(),
                           new_label=subject_name)
-    conn.execute(
-        "INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)",
-        (row[0], score, subject_id),
-    )
+    db.upsert_score(conn, row[0], score, subject_id)
     conn.commit()
     verb = "覆盖更新" if prev else "录入"
     return jsonify({"message": f"{name} 的{subject_name}成绩{verb}：{score}"}), 201
