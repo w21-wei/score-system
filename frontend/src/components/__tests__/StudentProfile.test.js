@@ -78,6 +78,35 @@ describe('StudentProfile 卡片（操作中枢）', () => {
         expect(rows.every(r => r.text().includes('0'))).toBe(true)
     })
 
+    // ---- 防连点（busy 锁） ----
+    it('加成绩防连点：请求飞行中按钮禁用 + 方法入口守卫，重复点击只发一发', async () => {
+        let resolvePost
+        global.fetch = vi.fn((url, opts) => {
+            if (url === '/api/scores' && opts?.method === 'POST') {
+                // 挂起的 Promise：手动放行，模拟慢网络里的"飞行中"窗口
+                return new Promise(r => { resolvePost = () => r(jsonResp({ message: 'ok' })) })
+            }
+            return Promise.resolve(jsonResp({ message: 'ok' }))
+        })
+        const wrapper = mountCard()
+        await flushPromises()
+        await wrapper.find('.add-row select').setValue('3')              // 选物理
+        await wrapper.find('.add-row input[placeholder="0~100"]').setValue('77')
+        const btn = wrapper.findAll('.add-row button').find(b => b.text() === '加成绩')
+
+        await btn.trigger('click')                                        // 第一发：飞行中
+        expect(wrapper.vm.busy).toBe(true)
+        expect(btn.attributes('disabled')).toBeDefined()                  // 按钮禁用
+        await btn.trigger('click')                                        // 连点第二下
+        await flushPromises()
+        // 只发了一发 POST（入口守卫 + disabled 双保险）
+        expect(global.fetch.mock.calls.filter(c => c[0] === '/api/scores').length).toBe(1)
+
+        resolvePost()                                                     // 请求落地
+        await flushPromises()
+        expect(wrapper.vm.busy).toBe(false)                               // 解锁，可继续录分
+    })
+
     it('加成绩下拉只列还没分的科目（综合/数学有分了，只剩物理）', () => {
         const wrapper = mountCard()
         const opts = wrapper.find('.add-row select').findAll('option')

@@ -61,11 +61,11 @@
                         </td>
                         <td>
                             <template v-if="editingId === sc.subject_id">
-                                <button class="ok-btn" @click="saveEdit(sc)">保存</button>
+                                <button class="ok-btn" :disabled="busy" @click="saveEdit(sc)">保存</button>
                                 <button class="cancel-btn" @click="cancelEdit">取消</button>
                             </template>
                             <template v-else-if="confirmDelId === sc.subject_id">
-                                <button class="danger-btn" @click="doDeleteScore(sc)">确认删除？</button>
+                                <button class="danger-btn" :disabled="busy" @click="doDeleteScore(sc)">确认删除？</button>
                                 <button class="cancel-btn" @click="confirmDelId = null">取消</button>
                             </template>
                             <template v-else>
@@ -93,7 +93,7 @@
                     @keyup.enter="addScore"
                 >
                 <input v-model.trim="addVal" class="edit-input" placeholder="0~100" @keyup.enter="addScore">
-                <button :disabled="!canAdd" @click="addScore">加成绩</button>
+                <button :disabled="!canAdd || busy" @click="addScore">加成绩</button>
                 <!-- 切换按钮放行尾，保证"加成绩"始终是本行第一个按钮 -->
                 <button v-if="addMode === 'pick'" class="mini-btn" @click="startNewSubject">＋新科目</button>
                 <button v-else class="mini-btn" @click="backToPick">←选已有</button>
@@ -181,6 +181,7 @@ export default {
             transferring: false,   // 转班模式
             transferClassId: 0,    // 转班目标（0=未分班）
             confirmDelStudent: false, // 两段式：删学生确认
+            busy: false,           // 写请求飞行中：按钮禁用 + 方法入口守卫，防连点造重复请求
             error: "",
             successMsg: "",   // 成功提示气泡（2.5 秒自动消失）
             successTimer: null,
@@ -279,34 +280,47 @@ export default {
                 this.error = "请输入 0~100 的数字成绩";
                 return;
             }
-            // 未考行（数据库没有行）→ POST 新建（后端同科覆盖语义）；
-            // 真实行 → PUT 原地改
-            const res = sc.isZeroPending
-                ? await postScore({ name: this.student.name, score: score, subject_id: sc.subject_id })
-                : await updateScore(this.student.name, { score: score, subject_id: sc.subject_id });
-            const data = await res.json();
-            if (!res.ok) {
-                this.error = data.error || "修改失败";
-                return;
+            if (this.busy) return;                 // 防连点：上一发还在飞
+            this.busy = true;
+            try {
+                // 未考行（数据库没有行）→ POST 新建（后端同科覆盖语义）；
+                // 真实行 → PUT 原地改
+                const res = sc.isZeroPending
+                    ? await postScore({ name: this.student.name, score: score, subject_id: sc.subject_id })
+                    : await updateScore(this.student.name, { score: score, subject_id: sc.subject_id });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.error = data.error || "修改失败";
+                    return;
+                }
+                this.cancelEdit();
+                this.ok();
+                this.showSuccess(`成绩已保存：${sc.subject} ${score} 分`);
+            } finally {
+                this.busy = false;                 // 无论成败都解锁按钮
             }
-            this.cancelEdit();
-            this.ok();
-            this.showSuccess(`成绩已保存：${sc.subject} ${score} 分`);
         },
         // ---- 删单科（两段式） ----
         async doDeleteScore(sc) {
+            if (this.busy) return;
             this.confirmDelId = null;
-            const res = await deleteScore(this.student.name, sc.subject_id);
-            const data = await res.json();
-            if (!res.ok) {
-                this.error = data.error || "删除失败";
-                return;
+            this.busy = true;
+            try {
+                const res = await deleteScore(this.student.name, sc.subject_id);
+                const data = await res.json();
+                if (!res.ok) {
+                    this.error = data.error || "删除失败";
+                    return;
+                }
+                this.ok();
+                this.showSuccess(`${sc.subject} 成绩已删除`);
+            } finally {
+                this.busy = false;
             }
-            this.ok();
-            this.showSuccess(`${sc.subject} 成绩已删除`);
         },
         // ---- 加成绩 ----
         async addScore() {
+            if (this.busy) return;                 // 防连点：上一发还在飞（真实事故：1 秒 7 发同科请求）
             const score = parseFloat(this.addVal);
             if (isNaN(score) || score < 0 || score > 100) {
                 this.error = "请选择科目并输入 0~100 的数字成绩";
@@ -317,23 +331,38 @@ export default {
                 this.error = "请选择科目并输入 0~100 的数字成绩";
                 return;
             }
-            const res = await postScore({ name: this.student.name, score: score, subject_id: Number(this.addSubjectId) });
-            const data = await res.json();
-            if (!res.ok) {
-                this.error = data.error || "添加失败";
-                return;
+            this.busy = true;
+            try {
+                const res = await postScore({ name: this.student.name, score: score, subject_id: Number(this.addSubjectId) });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.error = data.error || "添加失败";
+                    return;
+                }
+                const subjName = this.subjectNameOf(this.addSubjectId);  // 先取名再清空（原顺序 bug：清空后永远显示"科目"）
+                this.addSubjectId = "";
+                this.addVal = "";
+                this.ok();
+                this.showSuccess(`成绩已添加：${subjName} ${score} 分`);
+            } finally {
+                this.busy = false;
             }
-            this.addSubjectId = "";
-            this.addVal = "";
-            this.ok();
-            this.showSuccess(`成绩已添加：${this.subjectNameOf(this.addSubjectId)} ${score} 分`);
         },
         // ---- 加成绩（new 模式）：两连发：建科目 → 加成绩 ----
         async addScoreNewSubject(score) {
+            if (this.busy) return;                 // 防连点：与 addScore 共用同一把 busy 锁
             if (!this.addNewName) {
                 this.error = "请输入新科目名和 0~100 的数字成绩";
                 return;
             }
+            this.busy = true;
+            try {
+                await this.addScoreNewSubjectInner(score);
+            } finally {
+                this.busy = false;
+            }
+        },
+        async addScoreNewSubjectInner(score) {
             // 第一发：建科目。409 = 重名，不算错——查清单复用已有科目的 id
             const res = await createSubject(this.addNewName);
             let subjectId;

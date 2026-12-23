@@ -213,7 +213,45 @@ def ensure_schema():
         UPDATE scores SET subject_id = (SELECT id FROM subjects WHERE name = '综合')
         WHERE subject_id IS NULL
     """)
+    # 迁移 4：（学生, 科目）唯一约束——同科重复行的根治。
+    # 真实事故（2026-12-23）：并发重复请求挤过"先查后插"的竞态，孙七·英语攒出
+    # 7 行重复，班内名次被撑到"第 11 名（全班才 6 人）"。栏杆要建在数据库层：
+    # 应用层的检查拦不住并发，唯一索引才拦得住。
+    dedupe_and_constrain_scores(cur)
     conn.commit()  # DDL 提交
+
+
+def dedupe_and_constrain_scores(cur):
+    """scores 去重 + 建（student_id, subject_id）唯一索引。幂等：可重复执行。
+
+    去重规则：同（学生, 科目）保留 id 最大的一行（最新写入的才是用户最后看到的）。
+    先拆旧索引再去重再建索引：让函数本身可以重复跑（哪怕上次建索引失败中途退出）。
+    CREATE UNIQUE INDEX IF NOT EXISTS 是 PG / SQLite 双后端通用的方言，无需分支。"""
+    cur.execute("DROP INDEX IF EXISTS ux_scores_student_subject")
+    cur.execute("""
+        DELETE FROM scores
+        WHERE id NOT IN (
+            SELECT MAX(id) FROM scores GROUP BY student_id, subject_id
+        )
+    """)
+    cur.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_scores_student_subject"
+        " ON scores(student_id, subject_id)"
+    )
+
+
+def upsert_score(conn, student_id, score, subject_id):
+    """幂等写分：同（学生, 科目）永远只有一行。
+
+    旧写法"先查有没有 → 有则 DELETE+INSERT / 无则 INSERT"是"检查再行动"
+    （TOCTOU）：并发请求全在插入前完成检查，全都查到"没有"，全都插入——
+    唯一索引能把这种请求从"静默造脏数据"变成"报错"，但更好的是干脆原子化：
+    INSERT ... ON CONFLICT 一条语句完成"有则改、无则插"，竞态窗口归零。
+    PG 与 SQLite 3.24+ 的 UPSERT 方言一致，双后端通吃。"""
+    conn.execute("""
+        INSERT INTO scores (student_id, score, subject_id) VALUES (%s, %s, %s)
+        ON CONFLICT (student_id, subject_id) DO UPDATE SET score = EXCLUDED.score
+    """, (student_id, score, subject_id))
 
 
 def record_history(conn, name, action, old, new, operator, old_label=None, new_label=None):
