@@ -102,12 +102,22 @@ python server.py          # http://localhost:5000
 ## 测试
 
 ```bash
-python -m pytest tests/ -m "not slow"   # 日常：只跑快档（79 个）
-python -m pytest tests/                 # 全量 90 个（CI 跑这个）
-cd frontend && npx vitest run           # 前端 74 个
+python -m pytest tests/ -m "not slow"   # 日常：只跑快档（123 个）
+python -m pytest tests/                 # 全量 134 个（CI 跑这个，走 PG）
+cd frontend && npx vitest run           # 前端 92 个
 ```
 
-- 后端：session 级隔离 schema（`CI_SCHEMA`）+ 每测试一次 TRUNCATE，慢测试打 `slow` 标记分档
+双后端回归（2026-12-24 起）：后端测试设施双后端感知，SQLite 模式不碰 `.env` 里的云库、
+秒级跑完（约 4 秒），适合快速迭代和方言差异排查：
+
+```bash
+# PowerShell
+$env:TEST_BACKEND='sqlite'; python -m pytest tests/
+# bash
+TEST_BACKEND=sqlite python -m pytest tests/
+```
+
+- 后端：session 级隔离（PG=独立 schema `CI_SCHEMA`，SQLite=临时文件库用完即焚）+ 每测试一次清表，慢测试打 `slow` 标记分档
 - 前端：vitest + happy-dom，echarts 用 vi.mock 替身（无画布环境）
 - CI：GitHub Actions，`concurrency` 组防并发互踩，每个 PR 全量回归
 

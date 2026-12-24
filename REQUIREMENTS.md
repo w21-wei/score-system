@@ -2,6 +2,32 @@
 
 > 功能需求的单一事实来源：契约先行，测试验收。每个功能开发前先在此登记契约。
 
+## 功能：SQLite 后端回归验证（2026-12-24 立项）
+
+> 用户决策（方案 A）：测试设施升级为双后端感知，跑全量后端测试暴露方言差异，能写一份 SQL 双方言语义通吃的就不加分支；PG 行为零变化；运行方式写进文档。
+
+### 背景
+
+- 近期 PR（#47→#55）的 SQL 全是 PG 写法（RANK 窗口函数 / NULLS LAST / ON CONFLICT / IS NOT DISTINCT FROM），134 个后端测试实际只在 PG 上验证过
+- 实测本机 SQLite 3.45.3 对上述语法全部支持 → 预期生产代码零修复或极少修复
+- 真正缺口在测试设施：conftest 的 `TRUNCATE ... RESTART IDENTITY CASCADE` 和 `DROP SCHEMA ... CASCADE` 是 PG 专有，SQLite 后端从未被套件覆盖（而 SQLite 是免费托管平台的部署路径）
+
+### 改动范围
+
+- `tests/conftest.py` 双后端感知（**22 个测试文件零改动**，fixture 名 `test_schema` 保留）：
+  - 后端选择：环境变量 `TEST_BACKEND=sqlite` 时强制 SQLite（conftest 在 import db 之前预置空 `DATABASE_URL`，挡住 dotenv 加载 .env 里的云库串）；缺省不设 = 老行为（PG）零变化
+  - SQLite 会话夹具：临时文件库（不碰真实 score.db），ensure_schema 建表，会话结束删文件
+  - SQLite 清表：`DELETE FROM` 各表 + 清 `sqlite_sequence` 重置自增（语义对齐 PG 的 `TRUNCATE ... RESTART IDENTITY`）；PG 分支原样保留
+- 文档：README/DEPLOY 记录双后端测试运行方式
+
+### 验收标准（测试场景清单）
+
+- [ ] `TEST_BACKEND=sqlite` 跑全量后端 pytest，与 PG 同样全绿（暴露的方言 bug 当场修）
+- [ ] 临时文件库隔离：测试不碰项目目录真实 score.db，会话结束清理
+- [ ] 自增 id 语义对齐：SQLite 清表后新插入 id 从 1 重新计（PG RESTART IDENTITY 同语义）
+- [ ] 不设 TEST_BACKEND 跑 pytest：走 PG，行为与改前完全一致（全量回归验证）
+- [ ] pyflakes 零问题
+
 ## 功能：卡片内一键加新科目（2026-12-16 立项）
 
 > 用户决策：加成绩时下拉里没有的科目，就地输入新名字一步建科+加分，不用跳去科目管理。
