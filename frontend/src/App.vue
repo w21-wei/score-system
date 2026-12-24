@@ -118,6 +118,11 @@
                     <ClassReport />
                 </section>
 
+                <!-- 学生对比（雷达图，纯前端聚合既有接口） -->
+                <section v-else-if="activeSection === 'compare'">
+                    <StudentCompare />
+                </section>
+
                 <!-- 批量导入（导入会自动建班，完成后班级清单也要刷新） -->
                 <section v-else-if="activeSection === 'import'">
                     <ImportPanel @changed="onClassesChanged" />
@@ -183,9 +188,10 @@ import ClassManager from './components/ClassManager.vue'
 import SubjectManager from './components/SubjectManager.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import ClassReport from './components/ClassReport.vue'
+import StudentCompare from './components/StudentCompare.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel, ClassReport },
+    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel, ClassReport, StudentCompare },
 
     data() {
         return {
@@ -211,6 +217,7 @@ export default {
                 { key: "trash", label: "回收站", icon: "♻️" },
                 { key: "settings", label: "设置", icon: "⚙" },
                 { key: "report", label: "班级报告", icon: "📄" },
+                { key: "compare", label: "学生对比", icon: "⚖" },
             ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
