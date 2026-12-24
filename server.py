@@ -14,11 +14,12 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
 import db
-from helpers import APP_USER, APP_PASSWORD
+from helpers import APP_USER, check_password
 from blueprints.analytics import bp as analytics_bp
 from blueprints.champions import bp as champions_bp
 from blueprints.public import bp as public_bp
 from blueprints.scores import bp as scores_bp
+from blueprints.settings import bp as settings_bp
 from blueprints.students import bp as students_bp
 from blueprints.taxonomies import bp as taxonomies_bp
 from blueprints.transfer import bp as transfer_bp
@@ -58,7 +59,7 @@ def require_basic_auth():
     if (
         auth
         and auth.username == APP_USER
-        and auth.password == APP_PASSWORD
+        and check_password(auth.password)   # settings 表优先、env 兜底；改密立即生效
     ):
         return None  # 证件有效，放行
     return (
@@ -97,6 +98,7 @@ app.register_blueprint(analytics_bp)
 app.register_blueprint(transfer_bp)
 app.register_blueprint(public_bp)
 app.register_blueprint(champions_bp)
+app.register_blueprint(settings_bp)
 
 if __name__ == "__main__":
     # debug=True：代码一改自动重启，报错直接显示在网页上（开发期专用）

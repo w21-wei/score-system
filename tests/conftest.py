@@ -34,7 +34,7 @@ def clean_tables():
     subjects 也被清，所以补种默认科目"综合"（录分接口不传科目时要查它）。"""
     conn = db.get_conn()
     conn.execute(
-        "TRUNCATE students, scores, score_history, classes, subjects RESTART IDENTITY CASCADE"
+        "TRUNCATE students, scores, score_history, classes, subjects, settings RESTART IDENTITY CASCADE"
     )
     conn.execute("INSERT INTO subjects (name) VALUES ('综合')")
     conn.commit()

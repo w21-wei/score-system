@@ -102,6 +102,11 @@
                     <ChampionsPanel />
                 </section>
 
+                <!-- 设置（在线改密） -->
+                <section v-else-if="activeSection === 'settings'">
+                    <SettingsPanel />
+                </section>
+
                 <!-- 批量导入（导入会自动建班，完成后班级清单也要刷新） -->
                 <section v-else-if="activeSection === 'import'">
                     <ImportPanel @changed="onClassesChanged" />
@@ -165,9 +170,10 @@ import ChartPanel from './components/ChartPanel.vue'
 import ImportPanel from './components/ImportPanel.vue'
 import ClassManager from './components/ClassManager.vue'
 import SubjectManager from './components/SubjectManager.vue'
+import SettingsPanel from './components/SettingsPanel.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel },
+    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel },
 
     data() {
         return {
@@ -190,6 +196,7 @@ export default {
                 { key: "classes", label: "班级管理", icon: "🏫" },
                 { key: "subjects", label: "科目管理", icon: "📚" },
                 { key: "trash", label: "回收站", icon: "♻️" },
+                { key: "settings", label: "设置", icon: "⚙" },
             ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
