@@ -58,6 +58,7 @@ export const fetchStatsSubjects = () => fetch("/api/stats/subjects");
 export const fetchStatsClasses = () => fetch("/api/stats/classes");
 export const fetchChampions = () => fetch("/api/champions");
 export const updatePassword = (payload) => fetch("/api/password", jsonBody(payload, "PUT"));
+export const fetchClassReport = (classId) => fetch(`/api/report/class/${classId}`);
 
 // ---- Excel 进出 ----
 export const importExcel = (formData) => fetch("/api/import", {

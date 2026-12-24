@@ -107,6 +107,11 @@
                     <SettingsPanel />
                 </section>
 
+                <!-- 班级报告 -->
+                <section v-else-if="activeSection === 'report'">
+                    <ClassReport />
+                </section>
+
                 <!-- 批量导入（导入会自动建班，完成后班级清单也要刷新） -->
                 <section v-else-if="activeSection === 'import'">
                     <ImportPanel @changed="onClassesChanged" />
@@ -171,9 +176,10 @@ import ImportPanel from './components/ImportPanel.vue'
 import ClassManager from './components/ClassManager.vue'
 import SubjectManager from './components/SubjectManager.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
+import ClassReport from './components/ClassReport.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel },
+    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel, ClassReport },
 
     data() {
         return {
@@ -197,6 +203,7 @@ export default {
                 { key: "subjects", label: "科目管理", icon: "📚" },
                 { key: "trash", label: "回收站", icon: "♻️" },
                 { key: "settings", label: "设置", icon: "⚙" },
+                { key: "report", label: "班级报告", icon: "📄" },
             ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
