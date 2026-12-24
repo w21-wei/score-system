@@ -268,3 +268,76 @@ def test_class_filter_edge_cases(client):
     res = client.get("/api/export?class_id=1")
     from urllib.parse import unquote
     assert "一班" in unquote(res.headers["Content-Disposition"])   # 文件名带班名
+
+
+# ---- 按科目筛选导出（契约见 REQUIREMENTS.md《导出按科目筛选》） ----
+
+def test_subject_filter_export(client):
+    """按科目筛选：明细五表跟筛（该科口径），统计四表保持全局。
+    seed 里数学只有甲考（80 分，一班独一人 → 单科班内第 1）。"""
+    math_id, _c1, _c2 = seed(client)
+    wb = _export_wb(client, f"?subject_id={math_id}")
+
+    # 成绩明细：只有甲·数学一行
+    detail = list(wb["成绩明细"].iter_rows(values_only=True))
+    assert detail[0] == ("姓名", "科目", "分数", "班内排名")
+    assert [tuple(r) for r in detail[1:]] == [("甲", "数学", 80, 1)]
+
+    # 学生成绩表：人员名单口径（没考的也在名单），门数/平均分切该科，排名列切该科口径
+    rows1 = {r[0]: r for r in list(wb["学生成绩"].iter_rows(values_only=True))[1:]}
+    assert set(rows1) == {"甲", "乙", "丙", "丁"}       # 名单不缩水
+    assert rows1["甲"][2] == 1                          # 门数 = 1（只算数学）
+    assert rows1["甲"][3] == 80                         # 平均分 = 数学分
+    assert rows1["甲"][5] == 1                          # 班内排名 = 数学第 1（单科口径）
+    assert rows1["乙"][5] in ("", None)                 # 乙没考数学 → 无名次
+    assert rows1["丁"][5] in ("", None)                 # 丁的综合 0 分不算数学
+
+    # 全科目一览：缩为"名单 × 该科一列"，没考写 0（0 就是 0 的老决策）
+    rows8 = list(wb["全科目一览"].iter_rows(values_only=True))
+    assert rows8[0] == ("姓名", "数学")
+    grid8 = {r[0]: r[1] for r in rows8[1:]}
+    assert grid8 == {"甲": 80, "乙": 0, "丙": 0, "丁": 0}
+
+    # 排名总览：区块仍在（名单没变），每块只剩该科一列，块内按该科名次排（所见即所排）
+    rows9 = list(wb["班内排名总览"].iter_rows(values_only=True))
+    assert rows9[0] == ("一班", None)
+    assert rows9[1] == ("姓名", "数学")
+    assert rows9[2] == ("甲", 1)                        # 甲数学第 1 → 块首
+    assert rows9[3] == ("乙", None)                     # 乙没名次排后面
+    assert rows9[4] == ("二班", None)
+    assert rows9[5] == ("姓名", "数学")
+    assert rows9[6] == ("丙", None)                     # 丙没考数学 → 留空
+    assert rows9[7] == ("未分班", None)
+    assert rows9[8] == ("姓名", "数学")
+    assert rows9[9] == ("丁", None)
+
+    # 统计四表保持全局：科目统计仍有综合+数学，排名表仍是全科综合口径
+    sub_rows = {r[0] for r in list(wb["科目统计"].iter_rows(values_only=True))[1:]}
+    assert sub_rows == {"综合", "数学"}
+    rank_names = {r[1] for r in list(wb["排名"].iter_rows(values_only=True))[1:]}
+    assert {"甲", "乙", "丙", "丁"} <= rank_names       # 排名表首列是名次，姓名在第 2 列
+
+
+def test_subject_filter_combined_with_class(client):
+    """班 + 科叠加：只出该班该科；文件名带班名与科目名。"""
+    math_id, c1, _c2 = seed(client)
+    wb = _export_wb(client, f"?class_id={c1}&subject_id={math_id}")
+    detail = [tuple(r) for r in list(wb["成绩明细"].iter_rows(values_only=True))[1:]]
+    assert detail == [("甲", "数学", 80, 1)]
+    assert {r[0] for r in list(wb["学生成绩"].iter_rows(values_only=True))[1:]} == {"甲", "乙"}
+    # 区块标题检测不能再用 r[1] is None（单科布局缩到 2 列，没考的学生行
+    # 第二格也是 None，会跟标题行混淆）——直接按班名集合匹配首列
+    overview_titles = [r[0] for r in wb["班内排名总览"].iter_rows(values_only=True)
+                       if r[0] in ("一班", "二班", "未分班")]
+    assert overview_titles == ["一班"]                  # 只剩一班区块
+
+    from urllib.parse import unquote
+    res = client.get(f"/api/export?class_id={c1}&subject_id={math_id}")
+    cd = unquote(res.headers["Content-Disposition"])
+    assert "一班" in cd and "数学" in cd                # 文件名带双重范围
+
+
+def test_subject_filter_edge_cases(client):
+    """不存在的科目 404（对齐班筛的诚实报错）；缺省不带参数的老行为由既有测试锁死。"""
+    seed(client)
+    assert client.get("/api/export?subject_id=999").status_code == 404

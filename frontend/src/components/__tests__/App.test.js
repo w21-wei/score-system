@@ -216,6 +216,30 @@ describe('App.vue 编排层', () => {
         expect(href()).toBe('/api/export')
     })
 
+    // ---- 导出科目下拉：该科专版报告（与范围下拉正交叠加） ----
+    it('导出科目：默认老链接；选科后 href 带 subject_id；与班筛叠加', async () => {
+        installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
+        const wrapper = mount(App)
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false))
+
+        const href = () => wrapper.find('.export-btn').attributes('href')
+        expect(href()).toBe('/api/export')                     // 默认：老链接原样
+
+        // 动态绑定的 option 用 setValue 按值匹配在 happy-dom 里不稳，必须 setSelected()
+        const mathOpt = wrapper.findAll('.export-subject option')
+            .find(o => o.text() === '数学')
+        await mathOpt.setSelected()                            // 选"数学"（mock 里 id=2）
+        expect(href()).toBe('/api/export?subject_id=2')
+
+        await wrapper.find('.export-class').setValue('3')      // 与班筛叠加
+        expect(href()).toBe('/api/export?class_id=3&subject_id=2')
+
+        const allOpt = wrapper.findAll('.export-subject option')
+            .find(o => o.text() === '全部科目')
+        await allOpt.setSelected()                             // 回到全部科目（value=""）
+        expect(href()).toBe('/api/export?class_id=3')
+    })
+
     // ---- 学生卡片操作中枢：点姓名开卡片，成绩+历史并行拉取 ----
     it('点姓名打开学生卡片：并行请求各科成绩和变更历史', async () => {
         installFetchMock({ pages: [mkEnvelope([fakeRow('张三')], 1, 1)] })
