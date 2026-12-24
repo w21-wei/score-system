@@ -2,6 +2,7 @@
 """公共助手：登录凭据、审计操作人、学生查询与全班统计。
 被多个蓝图共用——这里不放任何路由，只放可复用的纯逻辑。"""
 
+import hashlib
 import os
 
 from flask import request
@@ -11,8 +12,30 @@ import db
 # 登录凭据：密码从环境变量读取（安全原则：密钥不进代码）。
 # 本地默认 admin/changeme2026；云端部署时在 WSGI 文件里用
 # os.environ["APP_PASSWORD"] = "真密码" 覆盖。
+# 在线改密（契约见 REQUIREMENTS.md《密码可修改》）后，settings 表的哈希优先于此兜底值。
 APP_USER = os.environ.get("APP_USER", "admin")
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "changeme2026")
+
+
+def _sha256(text):
+    """SHA-256 摘要（十六进制）。库里只存这个，不存明文。"""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def get_password_hash():
+    """当前生效的密码哈希：settings 表优先，没改过 → env 兜底（老行为零破坏）。
+    每次现读表 = 改完立即生效，不用重启。"""
+    row = db.get_conn().execute(
+        "SELECT value FROM settings WHERE key = 'admin_password'"
+    ).fetchone()
+    return row[0] if row else _sha256(APP_PASSWORD)
+
+
+def check_password(candidate):
+    """校验密码：输入做同样的 SHA-256，与存储的摘要比对（库里永不存明文）。"""
+    if not candidate:
+        return False
+    return _sha256(candidate) == get_password_hash()
 
 
 def get_operator():

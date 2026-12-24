@@ -166,6 +166,14 @@ def ensure_schema():
             changed_at   TEXT    NOT NULL DEFAULT {now_default}
         )
     """)
+    # 配置表（key-value）：一切"要配置的东西"（如在线改密的密码哈希）都往这里放。
+    # PRIMARY KEY 天然防重复键，双后端方言一致
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    """)
     # 迁移：给已存在的 students 表补 class_id 列（多班级支持）。
     # CREATE TABLE IF NOT EXISTS 不会改老表，必须单独 ALTER：
     #   PG：ADD COLUMN IF NOT EXISTS 一句搞定
