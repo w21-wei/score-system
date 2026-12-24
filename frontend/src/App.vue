@@ -87,6 +87,12 @@
                         <option value="0">未分班</option>
                     </select>
 
+                    <!-- 导出科目下拉：全部科目 = 老链接；选科 = 该科专版报告（与范围下拉叠加） -->
+                    <select class="export-subject" v-model="exportSubjectSel" aria-label="导出科目">
+                        <option value="">全部科目</option>
+                        <option v-for="s in subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                    </select>
+
                     <!-- 导出用 <a> 链接而非 fetch：浏览器对链接会自动带上缓存的基本认证凭据，
                          并按 Content-Disposition 直接弹出下载；href 由 exportUrl 按范围计算 -->
                     <a class="export-btn" :href="exportUrl">📥 导出 Excel</a>
@@ -192,6 +198,7 @@ export default {
             sortSel: "name-asc", // 排序选择："字段-方向"组合（name-asc 为后端默认）
             subjectSel: "", // 科目维度：""=跨全部科目聚合，N=只看该科
             exportClassSel: "", // 导出范围：""=全部班级，0=未分班，N=指定班（只影响导出，不影响列表）
+            exportSubjectSel: "", // 导出科目：""=全部科目（老链接），N=该科专版（只影响导出）
             refreshing: false,  // 刷新中指示器：慢网络下告诉用户"在干活，不是卡死"
             activeSection: "grades", // 左侧导航当前板块（默认成绩管理）
             sections: [       // 导航配置：加板块 = 加一项 + 模板加一个 section
@@ -260,9 +267,15 @@ export default {
         },
         // 导出链接：范围下拉的值拼进查询串（""= 不带参数，保持老链接兼容）
         exportUrl() {
-            return this.exportClassSel === "" || this.exportClassSel === null
-                ? "/api/export"
-                : `/api/export?class_id=${this.exportClassSel}`;
+            const params = new URLSearchParams();
+            if (this.exportClassSel !== "" && this.exportClassSel !== null) {
+                params.set("class_id", this.exportClassSel);
+            }
+            if (this.exportSubjectSel !== "" && this.exportSubjectSel !== null) {
+                params.set("subject_id", this.exportSubjectSel);
+            }
+            const qs = params.toString();
+            return qs ? `/api/export?${qs}` : "/api/export";
         },
     },
 

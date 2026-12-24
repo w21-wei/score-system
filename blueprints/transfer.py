@@ -35,7 +35,21 @@ def api_export():
             if cls_row is None:                # 不存在的班：404 诚实报错，不静默导空表
                 return jsonify({"error": f"班级 {cls_filter} 不存在"}), 404
             cls_name = cls_row[0]
-    students, _total = query_students(per_page=10 ** 9, class_id=cls_filter)
+    # 可选按科目筛选（契约见 REQUIREMENTS.md《导出按科目筛选》）：缺省=全量。
+    # 与班筛正交可叠加（同传 = 该班该科）。不存在的科目 404——
+    # 对齐班筛的"诚实报错，不静默导空表"
+    sub_filter = request.args.get("subject_id", type=int)
+    sub_name = None
+    if sub_filter is not None:
+        sub_row = db.get_conn().execute(
+            "SELECT name FROM subjects WHERE id = %s", (sub_filter,)
+        ).fetchone()
+        if sub_row is None:
+            return jsonify({"error": f"科目 {sub_filter} 不存在"}), 404
+        sub_name = sub_row[0]
+    students, _total = query_students(
+        per_page=10 ** 9, class_id=cls_filter, subject_id=sub_filter
+    )
 
     conn = db.get_conn()
     student_names = {s["name"] for s in students}
@@ -45,6 +59,42 @@ def api_export():
     """).fetchall()
     if cls_filter is not None:                     # 筛班时变更历史只留该班学生的
         hist = [h for h in hist if h[0] in student_names]
+
+    # 成绩明细查询提前到这里：ws1 的单科排名列、ws3 明细、ws8/ws9 都要用它的结果
+    detail_sql = """
+        SELECT s.name, sub.name, sc.score, r.rk
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id
+        LEFT JOIN subjects sub ON sub.id = sc.subject_id
+        LEFT JOIN (
+            SELECT sc2.student_id, sc2.subject_id,
+                   RANK() OVER (PARTITION BY sc2.subject_id, s2.class_id
+                                ORDER BY sc2.score DESC) AS rk
+            FROM scores sc2
+            JOIN students s2 ON s2.id = sc2.student_id AND s2.is_deleted = 0
+        ) r ON r.student_id = sc.student_id AND r.subject_id = sc.subject_id
+        ORDER BY s.name, sub.id
+    """
+    # 班/科两个筛选条件拼成一条 WHERE（正交叠加）；锚点 replace 只做一次，
+    # 避免两个筛选各自 replace 时第二个找不到锚点或拼出双 WHERE
+    where_bits = []
+    detail_params = []
+    if cls_filter is not None:
+        where_bits.append("s.class_id IS NULL" if cls_filter == 0 else "s.class_id = %s")
+        if cls_filter != 0:
+            detail_params.append(cls_filter)
+    if sub_filter is not None:
+        where_bits.append("sc.subject_id = %s")
+        detail_params.append(sub_filter)
+    if where_bits:
+        detail_sql = detail_sql.replace(
+            "ORDER BY s.name, sub.id",
+            "WHERE " + " AND ".join(where_bits) + " ORDER BY s.name, sub.id",
+        )
+    detail = conn.execute(detail_sql, detail_params).fetchall()
+    # (学生, 科目) → 班内名次；科目名空值兜底与 ws3 显示口径一致
+    rank_map = {(d_name, d_subject or "综合"): d_rank
+                for d_name, d_subject, _s, d_rank in detail}
 
     wb = Workbook()
     ws1 = wb.active
@@ -68,8 +118,13 @@ def api_export():
     rank_by_name = {n: rk for n, rk in overall_rank}
     for s in students:
         # 列序与网页列表一致；未分班班级列留空（空 = 导入时"未指定"，不会误建班）
+        if sub_filter is not None:
+            # 科目筛选：排名列切到该科口径（与明细 rk 同源）——所见即所排（#49 教训）
+            rank_cell = rank_map.get((s["name"], sub_name), "") if s["avg"] is not None else ""
+        else:
+            rank_cell = rank_by_name.get(s["name"], "") if s["avg"] is not None else ""
         ws1.append([s["name"], s["className"] or "", s["count"], s["avg"], s["statusText"],
-                    rank_by_name.get(s["name"], "") if s["avg"] is not None else ""])
+                    rank_cell])
 
     ws2 = wb.create_sheet("变更历史")
     ws2.append(["姓名", "动作", "旧值", "新值", "时间"])
@@ -80,30 +135,6 @@ def api_export():
     # 用"批量导入"导回时按（学生，科目）覆盖，改完分数直接导回即可
     ws3 = wb.create_sheet("成绩明细")
     ws3.append(["姓名", "科目", "分数", "班内排名"])
-    detail_sql = """
-        SELECT s.name, sub.name, sc.score, r.rk
-        FROM scores sc
-        JOIN students s ON s.id = sc.student_id
-        LEFT JOIN subjects sub ON sub.id = sc.subject_id
-        LEFT JOIN (
-            SELECT sc2.student_id, sc2.subject_id,
-                   RANK() OVER (PARTITION BY sc2.subject_id, s2.class_id
-                                ORDER BY sc2.score DESC) AS rk
-            FROM scores sc2
-            JOIN students s2 ON s2.id = sc2.student_id AND s2.is_deleted = 0
-        ) r ON r.student_id = sc.student_id AND r.subject_id = sc.subject_id
-        ORDER BY s.name, sub.id
-    """
-    detail_params = []
-    if cls_filter is not None:                     # 筛班时明细只查该班学生的成绩
-        detail_sql = detail_sql.replace(
-            "ORDER BY s.name, sub.id",
-            ("WHERE s.class_id IS NULL" if cls_filter == 0
-             else "WHERE s.class_id = %s") + " ORDER BY s.name, sub.id",
-        )
-        if cls_filter != 0:
-            detail_params.append(cls_filter)
-    detail = conn.execute(detail_sql, detail_params).fetchall()
     for d_name, d_subject, d_score, d_rank in detail:
         ws3.append([d_name, d_subject or "综合", d_score, d_rank])
 
@@ -183,8 +214,12 @@ def api_export():
     # 行=全部在读学生，列=全部科目，格子=真实分数或 0（没考显示 0，与界面一致）。
     # 这是"录入视图"——统计表（热力图/排名）不受影响
     ws8 = wb.create_sheet("全科目一览")
-    all_students = students          # 复用已按班筛选的名单（筛班时第 8/9 表跟着筛）
-    all_subjects = conn.execute("SELECT id, name FROM subjects ORDER BY id").fetchall()
+    all_students = students          # 复用已按班/科筛选的名单（筛选时第 8/9 表跟着筛）
+    if sub_filter is None:
+        all_subjects = conn.execute("SELECT id, name FROM subjects ORDER BY id").fetchall()
+    else:
+        # 科目筛选：一览表缩为"名单 × 该科一列"（录入视图的该科专版）
+        all_subjects = [(sub_filter, sub_name)]
     detail_map = {(d_name, d_subject): d_score for d_name, d_subject, d_score, _rk in detail}
 
     ws8.append(["姓名"] + [s_name for _sid, s_name in all_subjects])
@@ -199,7 +234,6 @@ def api_export():
     # 与成绩明细「班内排名」列/卡片徽章同一条 SQL（上面的 detail 已带 rk，直接复用）。
     # 未考留空（名次没意义，不写 0）；未分班学生归入"未分班"区块（PARTITION NULL 同组）。
     ws9 = wb.create_sheet("班内排名总览")
-    rank_map = {(d_name, d_subject): d_rank for d_name, d_subject, _s, d_rank in detail}
     subject_names = [s_name for _sid, s_name in all_subjects]
 
     class_rows = conn.execute("SELECT id, name FROM classes ORDER BY id").fetchall()
@@ -215,10 +249,11 @@ def api_export():
             continue
         ws9.append([g_name])
         ws9.append(["姓名"] + subject_names)
-        # 区块内按综合科单科名次升序（与综合列显示一致，所见即所排；
-        # 并列同号相邻），没综合名次的排最后、再按姓名
+        # 区块内按当前口径的单科名次升序（缺省 = 综合科；科目筛选时 = 该科——
+        # 所见即所排；并列同号相邻），没名次的排最后、再按姓名
+        sort_subject = sub_name if sub_filter is not None else "综合"
         def sort_key(st):
-            rk = rank_map.get((st["name"], "综合"))
+            rk = rank_map.get((st["name"], sort_subject))
             return (rk is None, rk or 0, st["name"])
 
         members.sort(key=sort_key)
@@ -234,12 +269,13 @@ def api_export():
     buf.seek(0)
 
     stamp = datetime.now().strftime('%Y%m%d-%H%M')
-    if cls_name is None:
-        fname = f"成绩导出-{stamp}.xlsx"
-    else:
-        # 班名可能带文件系统非法字符（\/:*?"<>|），替换成下划线防下载报错
-        safe_name = re.sub(r'[\\/:*?"<>|]', "_", cls_name)
+    # 文件名带上筛选范围（班名/科目名，可同时带）；非法字符替换同老规则
+    scope = "-".join(n for n in (cls_name, sub_name) if n)
+    if scope:
+        safe_name = re.sub(r'[\\/:*?"<>|]', "_", scope)
         fname = f"成绩导出-{safe_name}-{stamp}.xlsx"
+    else:
+        fname = f"成绩导出-{stamp}.xlsx"
     return send_file(
         buf,
         as_attachment=True,
