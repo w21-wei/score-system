@@ -207,7 +207,7 @@ def query_distribution():
                 WHEN AVG(sc.score) < 90               THEN 's80'
                 ELSE                                       's90'
             END AS band,
-            COUNT(*)
+            COUNT(DISTINCT s.id)
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
         WHERE s.is_deleted = 0
@@ -225,4 +225,104 @@ def query_distribution():
             {"key": "s90",  "label": "优秀(90-100)", "count": counts["s90"]},
             {"key": "none", "label": "暂无成绩",     "count": counts["none"]},
         ]
+    }
+
+
+# 分数段档位（与 query_distribution 同一份口径：key → 展示名）。
+# 班级报告按班复用这套切法，口径漂移只有一处可改
+BAND_LABELS = [
+    ("fail", "不及格(<60)"),
+    ("s60",  "及格(60-69)"),
+    ("s70",  "中等(70-79)"),
+    ("s80",  "良好(80-89)"),
+    ("s90",  "优秀(90-100)"),
+    ("none", "暂无成绩"),
+]
+
+
+def query_class_report(class_id):
+    """班级报告全家桶（"班级报告"板块专用）。各块口径与对应接口严格一致：
+    概要/名次表 = 学生成绩表的综合口径（全科平均分 RANK，NULLS LAST）；
+    分布 = query_distribution 同一切档（范围限本班）；冠军 = 并列同分都上（RANK 语义）。
+    班不存在 → None（接口层转 404）。"""
+    conn = db.get_conn()
+    cls = conn.execute("SELECT name FROM classes WHERE id = %s", (class_id,)).fetchone()
+    if cls is None:
+        return None
+
+    # 学生名次表：全科平均分 + 班内 RANK（与导出"学生成绩"表同一条口径）
+    rows = conn.execute("""
+        SELECT s.name, COUNT(sc.id), AVG(sc.score),
+               RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST)
+        FROM students s
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        WHERE s.class_id = %s AND s.is_deleted = 0
+        GROUP BY s.id, s.name
+        ORDER BY AVG(sc.score) DESC NULLS LAST, s.name
+    """, (class_id,)).fetchall()
+    students = [
+        {"name": name, "count": cnt, "avg": avg,
+         "rank": rk if avg is not None else None}   # 无成绩不排名（与导出"留空"同规则）
+        for name, cnt, avg, rk in rows
+    ]
+    real_avgs = [s["avg"] for s in students if s["avg"] is not None]
+    overall_avg = round(sum(real_avgs) / len(real_avgs), 1) if real_avgs else None
+
+    # 各科均分 + 单科冠军：一次捞全班的（科目, 学生, 分数），Python 里聚合——
+    # 数据量小（班<百人），省去每科一发 N+1 查询
+    score_rows = conn.execute("""
+        SELECT sub.name, s.name, sc.score
+        FROM scores sc
+        JOIN students s ON s.id = sc.student_id AND s.is_deleted = 0
+        JOIN subjects sub ON sub.id = sc.subject_id
+        WHERE s.class_id = %s
+        ORDER BY sub.name, sc.score DESC
+    """, (class_id,)).fetchall()
+    by_sub = {}
+    for sub_name, s_name, score in score_rows:
+        by_sub.setdefault(sub_name, []).append((s_name, score))
+    subjects = []
+    for sub_name, entries in by_sub.items():
+        scores_list = [e[1] for e in entries]
+        top_score = max(scores_list)
+        subjects.append({
+            "name": sub_name,
+            "count": len(scores_list),
+            "avg": round(sum(scores_list) / len(scores_list), 1),
+            "top_score": top_score,
+            "tops": [n for n, sc in entries if sc == top_score],  # 并列冠军都上
+        })
+    subjects.sort(key=lambda x: -x["avg"])
+
+    # 分数段分布：与 query_distribution 同一套 CASE 切档，范围限本班
+    band_rows = conn.execute("""
+        SELECT
+            CASE
+                WHEN AVG(sc.score) IS NULL THEN 'none'
+                WHEN AVG(sc.score) < 60    THEN 'fail'
+                WHEN AVG(sc.score) < 70    THEN 's60'
+                WHEN AVG(sc.score) < 80    THEN 's70'
+                WHEN AVG(sc.score) < 90    THEN 's80'
+                ELSE                            's90'
+            END AS band,
+            COUNT(DISTINCT s.id)   -- 按人数：LEFT JOIN 后一人多行，COUNT(*) 会把多科学生数重
+        FROM students s
+        LEFT JOIN scores sc ON sc.student_id = s.id
+        WHERE s.is_deleted = 0 AND s.class_id = %s
+        GROUP BY s.id, s.name
+    """, (class_id,)).fetchall()
+    counts = {key: 0 for key, _label in BAND_LABELS}
+    for band, n in band_rows:
+        counts[band] += n
+    distribution = [
+        {"key": key, "label": label, "count": counts[key]} for key, label in BAND_LABELS
+    ]
+
+    return {
+        "class_name": cls[0],
+        "student_count": len(students),
+        "overall_avg": overall_avg,
+        "subjects": subjects,
+        "distribution": distribution,
+        "students": students,
     }

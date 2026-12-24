@@ -3,10 +3,21 @@
 from flask import Blueprint, jsonify, request
 
 import db
-from helpers import (query_class_stats, query_distribution, query_heatmap,
-                     query_students, query_stats, query_subject_stats)
+from helpers import (query_class_report, query_class_stats, query_distribution,
+                     query_heatmap, query_students, query_stats, query_subject_stats)
 
 bp = Blueprint("analytics", __name__)
+
+
+@bp.route("/api/report/class/<int:class_id>")
+def api_class_report(class_id):
+    """班级报告全家桶（"班级报告"板块用）：概要/各科均分+冠军/分布/学生名次表，
+    一条接口全包（契约见 REQUIREMENTS.md《班级报告页》）。
+    班不存在 → 404（比静默出空报告诚实）。"""
+    report = query_class_report(class_id)
+    if report is None:
+        return jsonify({"error": f"班级 {class_id} 不存在"}), 404
+    return jsonify(report)
 
 
 @bp.route("/api/stats/heatmap")
