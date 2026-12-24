@@ -100,7 +100,7 @@
 | git restore 抢救误删 | ✅ | 本地文件被删实战恢复过一次 |
 | Git 远程协作（push/pull/跟踪分支） | ✅ | 项目上 GitHub；凭据/令牌/insteadOf 坑全踩平 |
 | 协作流（分支/PR/解冲突/合并） | ✅ | 实战演练过：feature 分支 → PR → 人为冲突 → 本地解决 → 合并删分支 |
-| rebase | ❌ | 用的是 merge 流，rebase 未实战 |
+| rebase | ✅ | 2026-12-24 沙盒四关实战（score-system 真仓库，练完删支）：基础 rebase（哈希重写=内容+父提交指纹）/ 冲突解决（读三件套标记，移植意图而非选边）/ 交互式 squash（todo 清单可编辑，GIT_SEQUENCE_EDITOR=cat 无风险预演）/ 黄金法则（公共分支永不 rebase + force-with-lease）+ reflog 悔棋后门（改写历史不丢数据，90 天可倒车） |
 | 调试方法论（日志→状态码→堆栈→假设→验证） | ✅ | DEBUG_HANDBOOK 7 案例 + 云端 3 案例，均闭环 |
 
 ## 🎯 薄弱区 Top 3（2026-12-03 更新）
