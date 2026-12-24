@@ -23,6 +23,11 @@ cd frontend && npm install && npm run build && cd ..   # 前端打包（Flask �
 | `APP_USER` | 登录用户名（默认 admin） | `admin` |
 | `APP_PASSWORD` | 登录密码（默认 changeme2026，**生产必须改**） | `强密码` |
 
+> **SQLite 部署路径的回归保障**：后端测试套件双后端感知——
+> `TEST_BACKEND=sqlite python -m pytest tests/` 可在不连 PG 的情况下
+> 全量验证 SQLite 模式（约 4 秒，临时文件库不碰生产数据）。
+> 打算不配 `DATABASE_URL` 用 SQLite 部署的，部署前先跑一遍这条。
+
 ## 1. Linux 服务器（gunicorn + systemd）
 
 ```bash
