@@ -29,6 +29,9 @@ export const transferClass = (name, classId) =>
     fetch(`/api/students/${encodeURIComponent(name)}/class`, jsonBody({ class_id: classId }, "PUT"));
 export const fetchStudentScores = (name) =>
     fetch(`/api/students/${encodeURIComponent(name)}/scores`);
+export const fetchBatchScores = (classId, subjectId) =>
+    fetch(`/api/scores/batch?class_id=${classId}&subject_id=${subjectId}`);
+export const saveBatchScores = (payload) => fetch("/api/scores/batch", jsonBody(payload));
 export const fetchRankTrend = (name, subjectId) =>
     fetch(`/api/students/${encodeURIComponent(name)}/rank-trend?subject_id=${subjectId}`);
 

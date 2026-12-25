@@ -123,6 +123,11 @@
                     <StudentCompare />
                 </section>
 
+                <!-- 批量录分工作台（整班一科一口气录，逐行容错） -->
+                <section v-else-if="activeSection === 'batch'">
+                    <BatchScoreEntry />
+                </section>
+
                 <!-- 批量导入（导入会自动建班，完成后班级清单也要刷新） -->
                 <section v-else-if="activeSection === 'import'">
                     <ImportPanel @changed="onClassesChanged" />
@@ -189,9 +194,10 @@ import SubjectManager from './components/SubjectManager.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import ClassReport from './components/ClassReport.vue'
 import StudentCompare from './components/StudentCompare.vue'
+import BatchScoreEntry from './components/BatchScoreEntry.vue'
 
 export default {
-    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel, ClassReport, StudentCompare },
+    components: { AddForm, StudentList, TrashPanel, StudentProfile, ChartPanel, ImportPanel, ClassManager, SubjectManager, ChampionsPanel, SettingsPanel, ClassReport, StudentCompare, BatchScoreEntry },
 
     data() {
         return {
@@ -218,6 +224,7 @@ export default {
                 { key: "settings", label: "设置", icon: "⚙" },
                 { key: "report", label: "班级报告", icon: "📄" },
                 { key: "compare", label: "学生对比", icon: "⚖" },
+                { key: "batch", label: "批量录分", icon: "✏️" },
             ],
             keyword: "",      // 搜索关键字（watch + 防抖后触发搜索）
             message: "",
