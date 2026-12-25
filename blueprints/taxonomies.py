@@ -62,16 +62,20 @@ def api_delete_class(class_id):
 
 @bp.route("/api/subjects")
 def api_list_subjects():
-    """科目清单：每个科目带成绩条数（学生成绩表里挂在该科下的记录数）。"""
+    """科目清单：每个科目带成绩条数 + 权重（加权平均用，默认 1）。
+    多出来的 weight 字段对旧客户端零波及（加字段式变更）。"""
     conn = db.get_conn()
     rows = conn.execute("""
-        SELECT sub.id, sub.name, COUNT(sc.id)
+        SELECT sub.id, sub.name, COUNT(sc.id), sub.weight
         FROM subjects sub
         LEFT JOIN scores sc ON sc.subject_id = sub.id
-        GROUP BY sub.id, sub.name
+        GROUP BY sub.id, sub.name, sub.weight
         ORDER BY sub.id
     """).fetchall()
-    return jsonify([{"id": r[0], "name": r[1], "count": r[2]} for r in rows])
+    return jsonify([
+        {"id": r[0], "name": r[1], "count": r[2], "weight": r[3] if r[3] is not None else 1}
+        for r in rows
+    ])
 
 
 @bp.route("/api/subjects", methods=["POST"])
@@ -114,3 +118,25 @@ def api_delete_subject(subject_id):
     conn.execute("DELETE FROM subjects WHERE id = %s", (subject_id,))
     conn.commit()
     return jsonify({"message": "科目已删除"})
+
+
+@bp.route("/api/subjects/<int:subject_id>/weight", methods=["PUT"])
+def api_set_subject_weight(subject_id):
+    """改科目权重（加权平均用）。body {"weight": 1.5}，合法范围 0.1~10。
+    现读无缓存 → 改完全站平均分立即按新权重算。返回：200 / 400 非法 / 404 不存在"""
+    data = request.get_json(silent=True) or {}
+    try:
+        weight = float(data.get("weight"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "权重必须是数字"}), 400
+    if not (0.1 <= weight <= 10):
+        return jsonify({"error": "权重必须在 0.1~10 之间"}), 400
+    conn = db.get_conn()
+    row = conn.execute(
+        "SELECT name FROM subjects WHERE id = %s", (subject_id,)
+    ).fetchone()
+    if row is None:
+        return jsonify({"error": f"科目 {subject_id} 不存在"}), 404
+    conn.execute("UPDATE subjects SET weight = %s WHERE id = %s", (weight, subject_id))
+    conn.commit()
+    return jsonify({"message": f"{row[0]} 的权重已设为 {weight}"})

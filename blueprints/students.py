@@ -117,10 +117,13 @@ def api_purge_student(name):
     if row is None:
             return jsonify({"error": f"回收站里没有 {name}"}), 404
     try:
-        # 审计：记录被彻底删除前的最后平均分
-        old_avg = conn.execute(
-            "SELECT AVG(score) FROM scores WHERE student_id = %s", (row[0],)
-        ).fetchone()[0]
+        # 审计：记录被彻底删除前的最后平均分（加权口径，与列表一致）
+        old_avg = conn.execute("""
+            SELECT SUM(sc.score * w.weight) / NULLIF(SUM(w.weight), 0)
+            FROM scores sc
+            LEFT JOIN subjects w ON w.id = sc.subject_id
+            WHERE sc.student_id = %s
+        """, (row[0],)).fetchone()[0]
         db.record_history(conn, name, "彻底删除", old_avg, None, get_operator())
         conn.execute("DELETE FROM scores WHERE student_id = %s", (row[0],))
         conn.execute("DELETE FROM students WHERE id = %s", (row[0],))

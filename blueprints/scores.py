@@ -66,10 +66,13 @@ def api_update_scores(name):
             # UPSERT 原子写：同（学生,科目)永远一行，并发请求不再制造重复行
             db.upsert_score(conn, row[0], score, subject_id)
         else:
-            # 审计：记录"旧平均分 → 新成绩"
-            old_avg = conn.execute(
-                "SELECT AVG(score) FROM scores WHERE student_id = %s", (row[0],)
-            ).fetchone()[0]
+            # 审计：记录"旧平均分 → 新成绩"（加权口径，与列表一致）
+            old_avg = conn.execute("""
+                SELECT SUM(sc.score * w.weight) / NULLIF(SUM(w.weight), 0)
+                FROM scores sc
+                LEFT JOIN subjects w ON w.id = sc.subject_id
+                WHERE sc.student_id = %s
+            """, (row[0],)).fetchone()[0]
             db.record_history(conn, name, "更新", old_avg, score, get_operator())
             conn.execute("DELETE FROM scores WHERE student_id = %s", (row[0],))
             # 改分=替换为单门综合成绩（一期从简）：挂上默认科目，避免掉出科目统计。
