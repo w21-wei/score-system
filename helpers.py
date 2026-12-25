@@ -44,6 +44,14 @@ def get_operator():
     return auth.username if auth else "anonymous"
 
 
+# 加权平均（全站跨科平均的统一口径）：SUM(分数×权重) / SUM(权重)。
+# - 权重全 1 时退化为算术平均（默认平滑过渡的根基）；
+# - 未考科目没有成绩行 → 其权重不进分母（"没考≠0 分"的加权版）；
+# - 只配单科筛选时权重在分子分母同时出现自动约掉——一套公式通吃全科/单科口径；
+# - NULLIF 防"没有任何成绩行"时除零（分母为 0 时整体置 NULL，与 AVG 的 NULL 语义一致）
+W_AVG = "SUM(sc.score * w.weight) / NULLIF(SUM(w.weight), 0)"
+
+
 def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="name", order="asc", subject_id=None):
     """分页查询在读学生。返回 (学生列表, 总数)。
     name_filter：按姓名模糊搜索（服务端 LIKE，配合分页使用）；
@@ -54,7 +62,7 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="n
     LIMIT/OFFSET：第 page 页取 per_page 行。"""
     SORT_MAP = {
         "name": "s.name",
-        "avg": "AVG(sc.score)",
+        "avg": W_AVG,
         "count": "COUNT(sc.id)",
     }
     sort_col = SORT_MAP.get(sort, "s.name")       # 非法值 → 姓名序（白名单兜底）
@@ -76,12 +84,16 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="n
             where_params.append(class_id)
 
     # 科目维度：筛科目时在 JOIN 条件里限定（聚合只算该科的成绩），
-    # join 参数在 SQL 文本里出现在 where 参数之前，拼参数时要保持这个顺序
+    # join 参数在 SQL 文本里出现在 where 参数之前，拼参数时要保持这个顺序。
+    # ⚠️ 顺序敏感：科目筛选必须挂在 scores 的 JOIN 上——如果先拼权重表 JOIN
+    # 再追加 " AND ..."，条件会挂到权重表上把筛选整个架空（本 PR 当场踩过）
     join_sql = "LEFT JOIN scores sc ON sc.student_id = s.id"
     join_params = []
     if subject_id is not None:
         join_sql += " AND sc.subject_id = %s"
         join_params.append(subject_id)
+    # w = 科目权重表：加权平均的分子分母都靠它；无成绩行时 sc 全空 → w 也空，聚合为 NULL
+    join_sql += " LEFT JOIN subjects w ON w.id = sc.subject_id"
 
     # 总数：外面包一层子查询，因为 GROUP BY 后每人才是一行。
     # ⚠️ 内层必须 GROUP BY s.id：LEFT JOIN scores 后一人有多条成绩行，
@@ -96,10 +108,10 @@ def query_students(name_filter=None, page=1, per_page=10, class_id=None, sort="n
     rows = conn.execute(f"""
         SELECT s.name,
                COUNT(sc.id),
-               AVG(sc.score),
+               {W_AVG},
                CASE
-                   WHEN AVG(sc.score) IS NULL THEN 'none'
-                   WHEN AVG(sc.score) >= 60   THEN 'pass'
+                   WHEN {W_AVG} IS NULL THEN 'none'
+                   WHEN {W_AVG} >= 60   THEN 'pass'
                    ELSE                            'fail'
                END,
                s.class_id,
@@ -144,13 +156,14 @@ def query_class_stats():
     只算真实班级（未分班不上榜），回收站学生不计，按平均分降序。"""
     conn = db.get_conn()
     rows = conn.execute("""
-        SELECT c.id, c.name, COUNT(DISTINCT s.id), AVG(sc.score)
+        SELECT c.id, c.name, COUNT(DISTINCT s.id), {W_AVG}
         FROM classes c
         LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
         LEFT JOIN scores sc ON sc.student_id = s.id
+        LEFT JOIN subjects w ON w.id = sc.subject_id
         GROUP BY c.id, c.name
-        ORDER BY AVG(sc.score) DESC NULLS LAST
-    """).fetchall()
+        ORDER BY {W_AVG} DESC NULLS LAST
+    """.format(W_AVG=W_AVG)).fetchall()
     return [{"id": r[0], "name": r[1], "count": r[2], "avg": r[3]} for r in rows]
 
 
@@ -197,19 +210,20 @@ def query_distribution():
     """分数段分布（公开大屏与 /api/stats/distribution 共用同一份 SQL）：
     按每个学生的平均分切五档，返回各档人数（含"暂无成绩"档）。"""
     conn = db.get_conn()
-    cur = conn.execute("""
+    cur = conn.execute(f"""
         SELECT
             CASE
-                WHEN AVG(sc.score) IS NULL            THEN 'none'
-                WHEN AVG(sc.score) < 60               THEN 'fail'
-                WHEN AVG(sc.score) < 70               THEN 's60'
-                WHEN AVG(sc.score) < 80               THEN 's70'
-                WHEN AVG(sc.score) < 90               THEN 's80'
+                WHEN {W_AVG} IS NULL            THEN 'none'
+                WHEN {W_AVG} < 60               THEN 'fail'
+                WHEN {W_AVG} < 70               THEN 's60'
+                WHEN {W_AVG} < 80               THEN 's70'
+                WHEN {W_AVG} < 90               THEN 's80'
                 ELSE                                       's90'
             END AS band,
             COUNT(DISTINCT s.id)
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
+        LEFT JOIN subjects w ON w.id = sc.subject_id
         WHERE s.is_deleted = 0
         GROUP BY s.id, s.name
     """)
@@ -251,14 +265,15 @@ def query_class_report(class_id):
         return None
 
     # 学生名次表：全科平均分 + 班内 RANK（与导出"学生成绩"表同一条口径）
-    rows = conn.execute("""
-        SELECT s.name, COUNT(sc.id), AVG(sc.score),
-               RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST)
+    rows = conn.execute(f"""
+        SELECT s.name, COUNT(sc.id), {W_AVG},
+               RANK() OVER (ORDER BY {W_AVG} DESC NULLS LAST)
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
+        LEFT JOIN subjects w ON w.id = sc.subject_id
         WHERE s.class_id = %s AND s.is_deleted = 0
         GROUP BY s.id, s.name
-        ORDER BY AVG(sc.score) DESC NULLS LAST, s.name
+        ORDER BY {W_AVG} DESC NULLS LAST, s.name
     """, (class_id,)).fetchall()
     students = [
         {"name": name, "count": cnt, "avg": avg,
@@ -295,19 +310,20 @@ def query_class_report(class_id):
     subjects.sort(key=lambda x: -x["avg"])
 
     # 分数段分布：与 query_distribution 同一套 CASE 切档，范围限本班
-    band_rows = conn.execute("""
+    band_rows = conn.execute(f"""
         SELECT
             CASE
-                WHEN AVG(sc.score) IS NULL THEN 'none'
-                WHEN AVG(sc.score) < 60    THEN 'fail'
-                WHEN AVG(sc.score) < 70    THEN 's60'
-                WHEN AVG(sc.score) < 80    THEN 's70'
-                WHEN AVG(sc.score) < 90    THEN 's80'
+                WHEN {W_AVG} IS NULL THEN 'none'
+                WHEN {W_AVG} < 60    THEN 'fail'
+                WHEN {W_AVG} < 70    THEN 's60'
+                WHEN {W_AVG} < 80    THEN 's70'
+                WHEN {W_AVG} < 90    THEN 's80'
                 ELSE                            's90'
             END AS band,
             COUNT(DISTINCT s.id)   -- 按人数：LEFT JOIN 后一人多行，COUNT(*) 会把多科学生数重
         FROM students s
         LEFT JOIN scores sc ON sc.student_id = s.id
+        LEFT JOIN subjects w ON w.id = sc.subject_id
         WHERE s.is_deleted = 0 AND s.class_id = %s
         GROUP BY s.id, s.name
     """, (class_id,)).fetchall()

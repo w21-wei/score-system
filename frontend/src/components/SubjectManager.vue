@@ -16,12 +16,31 @@
 
         <table v-if="subjects.length">
             <thead>
-                <tr><th>科目</th><th>成绩条数</th><th></th></tr>
+                <tr><th>科目</th><th>成绩条数</th><th>权重</th><th></th></tr>
             </thead>
             <tbody>
                 <tr v-for="s in subjects" :key="s.id">
                     <td>{{ s.name }}</td>
                     <td>{{ s.count }} 条</td>
+                    <td>
+                        <!-- 权重 0.1~10，默认 1；改动后点"存权重"提交，全站平均立即按新权重算 -->
+                        <input
+                            class="weight-input"
+                            type="number"
+                            min="0.1"
+                            max="10"
+                            step="0.1"
+                            v-model="weightDrafts[s.id]"
+                            :aria-label="`${s.name} 权重`"
+                        />
+                        <button
+                            class="save-weight"
+                            :disabled="!weightChanged(s) || savingId === s.id"
+                            @click="saveWeight(s)"
+                        >
+                            {{ savingId === s.id ? "保存中…" : "存权重" }}
+                        </button>
+                    </td>
                     <td>
                         <!-- 默认科目禁删并给出原因；有成绩的科目后端 409 拦截 -->
                         <button
@@ -41,7 +60,7 @@
 </template>
 
 <script>
-import { createSubject, deleteSubject } from "../api";
+import { createSubject, deleteSubject, setSubjectWeight } from "../api";
 
 export default {
     name: "SubjectManager",
@@ -50,9 +69,46 @@ export default {
     },
     emits: ["changed"],
     data() {
-        return { newName: "", creating: false, error: "", confirmId: null };
+        return { newName: "", creating: false, error: "", confirmId: null,
+                 weightDrafts: {}, savingId: null };
+    },
+    watch: {
+        // 科目清单变化（App 重拉/新科目）→ 同步权重草稿
+        subjects: {
+            immediate: true,
+            handler(list) {
+                for (const s of list) {
+                    if (this.weightDrafts[s.id] === undefined) {
+                        this.weightDrafts[s.id] = s.weight ?? 1;
+                    }
+                }
+            },
+        },
     },
     methods: {
+        weightChanged(s) {
+            const v = Number(this.weightDrafts[s.id]);
+            return this.weightDrafts[s.id] !== "" &&
+                   this.weightDrafts[s.id] !== undefined &&
+                   !Number.isNaN(v) && v !== Number(s.weight ?? 1);
+        },
+        async saveWeight(s) {
+            this.savingId = s.id;
+            this.error = "";
+            try {
+                const res = await setSubjectWeight(s.id, Number(this.weightDrafts[s.id]));
+                const data = await res.json();
+                if (!res.ok) {
+                    this.error = data.error || "保存失败";
+                } else {
+                    this.$emit("changed");   // App 重拉科目清单（草稿与新值同步）
+                }
+            } catch {
+                this.error = "网络错误，请重试";
+            } finally {
+                this.savingId = null;
+            }
+        },
         async createSubject() {
             if (!this.newName) return;
             this.creating = true;
@@ -111,4 +167,7 @@ export default {
 .subject-manager tbody tr:nth-child(even) { background: rgba(99, 102, 241, 0.045); }
 .del { color: #dc2626; }
 .del:disabled { color: #bbb; cursor: not-allowed; }
+.weight-input { width: 64px; padding: 4px 8px; border: 1px solid #d0d7de; border-radius: 6px; }
+.save-weight { padding: 4px 10px; margin-left: 6px; }
+.save-weight:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

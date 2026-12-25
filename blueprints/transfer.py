@@ -103,13 +103,16 @@ def api_export():
     # 综合口径班内排名：全科平均分在本班的 RANK 名次（与卡片名次一览同源思路；
     # NULLS LAST 老坑：DESC 默认 NULLS FIRST，无成绩学生会霸占第 1——
     # 先 NULLS LAST 再 WHERE avg IS NOT NULL，无成绩学生不在名次表 → 留空）
-    overall_rank = conn.execute("""
+    # 加权平均（与 helpers.W_AVG 同口径）：综合排名/均分列跟列表同权
+    w_avg = "SUM(sc.score * w.weight) / NULLIF(SUM(w.weight), 0)"
+    overall_rank = conn.execute(f"""
         SELECT name, rk FROM (
             SELECT s.name AS name,
-                   AVG(sc.score) AS avg_score,
-                   RANK() OVER (PARTITION BY s.class_id ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
+                   {w_avg} AS avg_score,
+                   RANK() OVER (PARTITION BY s.class_id ORDER BY {w_avg} DESC NULLS LAST) AS rk
             FROM students s
             LEFT JOIN scores sc ON sc.student_id = s.id
+            LEFT JOIN subjects w ON w.id = sc.subject_id
             WHERE s.is_deleted = 0
             GROUP BY s.id, s.name, s.class_id
         ) t
@@ -144,13 +147,14 @@ def api_export():
 
     ws4 = wb.create_sheet("班级统计")
     ws4.append(["班级", "人数", "平均分"])
-    cls_rows = conn.execute("""
-        SELECT c.name, COUNT(DISTINCT s.id), AVG(sc.score)
+    cls_rows = conn.execute(f"""
+        SELECT c.name, COUNT(DISTINCT s.id), {w_avg}
         FROM classes c
         LEFT JOIN students s ON s.class_id = c.id AND s.is_deleted = 0
         LEFT JOIN scores sc ON sc.student_id = s.id
+        LEFT JOIN subjects w ON w.id = sc.subject_id
         GROUP BY c.id, c.name
-        ORDER BY AVG(sc.score) DESC NULLS LAST
+        ORDER BY {w_avg} DESC NULLS LAST
     """).fetchall()
     for c_name, c_count, c_avg in cls_rows:
         ws4.append([c_name, c_count, c_avg])
@@ -171,13 +175,14 @@ def api_export():
     ws6.append(["名次", "姓名", "平均分"])
     # 综合口径（跨科目平均），与 GET /api/rank 缺省行为一致：RANK 并列跳号，
     # NULLS LAST 防无成绩学生霸占第 1（PG 的 DESC 默认 NULLS FIRST）
-    rank_rows = conn.execute("""
+    rank_rows = conn.execute(f"""
         SELECT rk, name, avg_score FROM (
             SELECT s.name AS name,
-                   AVG(sc.score) AS avg_score,
-                   RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
+                   {w_avg} AS avg_score,
+                   RANK() OVER (ORDER BY {w_avg} DESC NULLS LAST) AS rk
             FROM students s
             LEFT JOIN scores sc ON sc.student_id = s.id
+            LEFT JOIN subjects w ON w.id = sc.subject_id
             WHERE s.is_deleted = 0
             GROUP BY s.id, s.name
         ) t

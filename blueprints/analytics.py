@@ -105,13 +105,16 @@ def api_rank():
             where_params.append(class_id)
 
     conn = db.get_conn()
+    # 加权平均与 helpers.W_AVG 同一口径（跨科排名必须跟列表同权，否则同屏打架）
+    w_avg = "SUM(sc.score * w.weight) / NULLIF(SUM(w.weight), 0)"
     rows = conn.execute(f"""
         SELECT name, rk FROM (
             SELECT s.name AS name,
-                   AVG(sc.score) AS avg_score,
-                   RANK() OVER (ORDER BY AVG(sc.score) DESC NULLS LAST) AS rk
+                   {w_avg} AS avg_score,
+                   RANK() OVER (ORDER BY {w_avg} DESC NULLS LAST) AS rk
             FROM students s
             LEFT JOIN scores sc ON sc.student_id = s.id{join_sql}
+            LEFT JOIN subjects w ON w.id = sc.subject_id
             WHERE s.is_deleted = 0{where_extra}
             GROUP BY s.id, s.name
         ) t

@@ -212,6 +212,18 @@ def ensure_schema():
             ALTER TABLE scores
             ADD COLUMN IF NOT EXISTS subject_id INTEGER REFERENCES subjects(id)
         """)
+    # 迁移 5：subjects 加 weight 列（科目权重，加权平均分用）。
+    # DEFAULT 1.0 回填老行为 1 → 权重全 1 时加权平均 = 算术平均，
+    # 迁移那一刻所有视图数字不变（平滑过渡的关键设计）
+    if BACKEND == "sqlite":
+        subj_cols = [r[1] for r in cur.execute("PRAGMA table_info(subjects)").fetchall()]
+        if "weight" not in subj_cols:
+            cur.execute("ALTER TABLE subjects ADD COLUMN weight REAL DEFAULT 1.0")
+    else:
+        cur.execute("""
+            ALTER TABLE subjects
+            ADD COLUMN IF NOT EXISTS weight REAL DEFAULT 1.0
+        """)
     # 迁移 3b：默认科目"综合"——老成绩（subject_id 为空）全部划归它。
     # 幂等：只在 subjects 表为空时插入；划归语句本身只影响 subject_id 为空的行，天然幂等
     cur.execute("SELECT COUNT(*) FROM subjects")

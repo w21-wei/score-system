@@ -51,6 +51,8 @@ export const deleteClass = (id) => fetch(`/api/classes/${id}`, { method: "DELETE
 export const fetchSubjects = () => fetch("/api/subjects");
 export const createSubject = (name) => fetch("/api/subjects", jsonBody({ name }));
 export const deleteSubject = (id) => fetch(`/api/subjects/${id}`, { method: "DELETE" });
+export const setSubjectWeight = (id, weight) =>
+    fetch(`/api/subjects/${id}/weight`, jsonBody({ weight }, "PUT"));
 
 // ---- 分析与排名 ----
 export const fetchRank = (queryString) => fetch("/api/rank?" + queryString);
