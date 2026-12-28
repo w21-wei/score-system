@@ -93,6 +93,7 @@ cd frontend && npm install && npm run build && cd ..
 
 # 3. 启动（一个端口同时提供页面和接口）
 python server.py          # http://localhost:5000
+powershell -ExecutionPolicy Bypass -File restart-server.ps1   # 一键重启：杀旧进程 + 起服 + 探活三连
 ```
 
 > ⚠️ 上面是**开发模式**（Flask debug 服务器）。真实部署用 WSGI 服务器
