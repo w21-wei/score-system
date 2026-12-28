@@ -151,7 +151,9 @@ def test_distribution_and_class_stats_weighted(client):
     assert dist_before["s70"] == 1 and dist_before["s80"] == 1   # 甲75中等 / 乙84良好
     assert set_weight(client, math_id, 5).status_code == 200
     cls_after = {c["name"]: c["avg"] for c in client.get("/api/stats/classes").get_json()}
-    assert round(cls_after["一班"], 6) == round(594 / 7, 6)
+    # PG 的 REAL 是 4 字节单精度（594/7 → 84.85714），SQLite 是双精度（84.857143）——
+    # 断言用容差比较，不写死小数位（跨方言精度差异 ≠ 口径差异）
+    assert cls_after["一班"] == pytest.approx(594 / 7, abs=1e-3)
     # 加权后：甲 (60+90×5)/6=85 → 升入 s80；乙 84 仍在 s80
     dist_after = {b["key"]: b["count"] for b in client.get("/api/stats/distribution").get_json()["bands"]}
     assert dist_after["s70"] == 0 and dist_after["s80"] == 2
