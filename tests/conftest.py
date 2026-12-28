@@ -62,7 +62,12 @@ def test_schema():
 
 def clean_tables():
     """清空全部业务表并重置自增 id（一次往返）。各文件的 client fixture 调用。
-    subjects 也被清，所以补种默认科目"综合"（录分接口不传科目时要查它）。"""
+    subjects 也被清，所以补种默认科目"综合"（录分接口不传科目时要查它）。
+    顺带重置登录限速与验证缓存（测试同 IP，不重置会互相污染）。"""
+    import helpers
+
+    helpers.login_reset()
+    helpers._verify_cache.clear()
     conn = db.get_conn()
     if db.BACKEND == "sqlite":
         # SQLite 没有 TRUNCATE，用 DELETE 逐表清。顺序讲究：

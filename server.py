@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
 import db
-from helpers import APP_USER, check_password
+from helpers import APP_USER, check_password, login_clear, login_locked, login_record_failure
 from blueprints.analytics import bp as analytics_bp
 from blueprints.champions import bp as champions_bp
 from blueprints.public import bp as public_bp
@@ -54,14 +54,26 @@ def require_basic_auth():
     例外：公开大屏面（/bigscreen 页面 + /api/public/ 聚合接口）免登录——
     它们只暴露聚合数据（班级名+平均分），没有任何学生姓名/明细。"""
     if is_public_path(request.path):
-        return None  # 公开面放行
+        return None  # 公开面放行（不限速——大屏是投屏机器的固定访问）
+    # 限速闸：同 IP 窗口内错满 5 次 → 锁 15 秒，锁定期内密码正确也 429
+    # （防在线爆破：Basic Auth 每请求都验，这道栏杆必须常在）
+    if login_locked(request.remote_addr):
+        return (
+            jsonify({"error": "登录尝试次数过多，请稍后再试"}),
+            429,
+        )
     auth = request.authorization
     if (
         auth
         and auth.username == APP_USER
         and check_password(auth.password)   # settings 表优先、env 兜底；改密立即生效
     ):
+        login_clear(request.remote_addr)    # 验证成功 → 清空失败计数
         return None  # 证件有效，放行
+    if auth is not None:
+        # 只有"带了证件但被拒"才计失败——匿名探测（没带证件）只吃 401 不计数，
+        # 防止浏览器缓存旧凭据的 401 循环把正常用户锁在门外（#54 场景的放大器）
+        login_record_failure(request.remote_addr)
     return (
         jsonify({"error": "需要登录"}),
         401,

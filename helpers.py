@@ -5,6 +5,7 @@
 import hashlib
 import os
 
+import bcrypt
 from flask import request
 
 import db
@@ -22,6 +23,56 @@ def _sha256(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def hash_password(plain):
+    """bcrypt 加盐慢哈希（rounds=10 可按机器调）。真实生产的正确姿势：
+    盐内置于哈希、慢速抗爆破。#54 教学边界的兑现。"""
+    return bcrypt.hashpw(
+        plain.encode("utf-8"), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)
+    ).decode("ascii")
+
+
+# ---- 登录失败限速（防爆破）：参数全模块级常量，测试可 monkeypatch ----
+LOGIN_MAX_FAILURES = 5       # 窗口内最大失败次数
+LOGIN_WINDOW_SECONDS = 60    # 失败计数窗口
+LOGIN_LOCK_SECONDS = 15      # 触发后的锁定时长
+_login_state = {}            # {ip: {"failures": [时间戳...], "lock_until": 时间戳}}
+
+
+def login_locked(ip, now=None):
+    """该 IP 是否处于锁定期。锁定期满自动清零（下次从头计数）。"""
+    import time
+    now = time.time() if now is None else now
+    st = _login_state.get(ip)
+    if st is None:
+        return False
+    if st["lock_until"] and now < st["lock_until"]:
+        return True
+    if st["lock_until"] and now >= st["lock_until"]:
+        _login_state.pop(ip, None)
+    return False
+
+
+def login_record_failure(ip, now=None):
+    """记录一次登录失败；窗口内攒满 → 上锁。"""
+    import time
+    now = time.time() if now is None else now
+    st = _login_state.setdefault(ip, {"failures": [], "lock_until": 0})
+    st["failures"] = [t for t in st["failures"] if now - t < LOGIN_WINDOW_SECONDS]
+    st["failures"].append(now)
+    if len(st["failures"]) >= LOGIN_MAX_FAILURES:
+        st["lock_until"] = now + LOGIN_LOCK_SECONDS
+
+
+def login_clear(ip):
+    """验证成功 → 清空该 IP 的失败计数（正常用户不受自己手滑影响）。"""
+    _login_state.pop(ip, None)
+
+
+def login_reset():
+    """测试隔离用：清空全部限速状态（clean_tables 调用）。"""
+    _login_state.clear()
+
+
 def get_password_hash():
     """当前生效的密码哈希：settings 表优先，没改过 → env 兜底（老行为零破坏）。
     每次现读表 = 改完立即生效，不用重启。"""
@@ -32,10 +83,45 @@ def get_password_hash():
 
 
 def check_password(candidate):
-    """校验密码：输入做同样的 SHA-256，与存储的摘要比对（库里永不存明文）。"""
+    """校验密码：双格式兼容——$2 开头 = bcrypt（慢哈希，防爆破）；
+    否则 = 遗留 SHA-256（#54 时代的老哈希），验证成功时**透明升级**为 bcrypt。
+    bcrypt 每次验证 ~0.1s，不能每个请求都付一遍 → 按（凭据摘要 + 存储哈希）缓存结果；
+    改密后存储哈希变化 → 旧缓存键自动失效，不会拿缓存放行旧密码。"""
     if not candidate:
         return False
-    return _sha256(candidate) == get_password_hash()
+    stored = get_password_hash()
+    key = (_sha256(candidate), stored)
+    if key in _verify_cache:
+        return _verify_cache[key]
+    if stored.startswith("$2"):
+        ok = bcrypt.checkpw(candidate.encode("utf-8"), stored.encode("ascii"))
+    else:
+        ok = _sha256(candidate) == stored
+        if ok:
+            # 透明升级：只在 settings 表里已有该键时改写（env 兜底密码不固化进库，
+            # 保住"env 改了立即生效"的老语义）；升级失败不打扰本次登录
+            try:
+                conn = db.get_conn()
+                cur = conn.execute(
+                    "UPDATE settings SET value = %s WHERE key = 'admin_password'",
+                    (hash_password(candidate),),
+                )
+                if cur.rowcount:
+                    conn.commit()
+                    _verify_cache.clear()
+            except Exception:
+                pass
+    if len(_verify_cache) > 1000:
+        _verify_cache.clear()   # 防缓存无限膨胀（错误密码各占一键）
+    _verify_cache[key] = ok
+    return ok
+
+
+BCRYPT_ROUNDS = 10
+
+# 验证缓存：键 = (候选密码摘要, 当前存储哈希)。放在 check_password 之后仅因可读性，
+# Python 模块级名字运行期才解析，前向引用没有问题
+_verify_cache = {}
 
 
 def get_operator():
